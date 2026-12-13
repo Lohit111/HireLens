@@ -12,18 +12,28 @@ class CandidateHomeScreen extends StatefulWidget {
   State<CandidateHomeScreen> createState() => _CandidateHomeScreenState();
 }
 
-class _CandidateHomeScreenState extends State<CandidateHomeScreen> {
-  late PageController _pageController;
+class _CandidateHomeScreenState extends State<CandidateHomeScreen>
+    with TickerProviderStateMixin {
+  late TabController _tabController;
   int _currentTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      setState(() => _currentTabIndex = _tabController.index);
+    });
     // Load data after frame is built
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadData();
     });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   void _loadData() {
@@ -39,32 +49,20 @@ class _CandidateHomeScreenState extends State<CandidateHomeScreen> {
   }
 
   @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Opportunities'),
         bottom: TabBar(
-          controller: _pageController,
-          onTap: (index) {
-            setState(() => _currentTabIndex = index);
-          },
+          controller: _tabController,
           tabs: const [
             Tab(text: 'Available Jobs'),
             Tab(text: 'My Interviews'),
           ],
         ),
       ),
-      body: PageView(
-        controller: _pageController,
-        onPageChanged: (index) {
-          setState(() => _currentTabIndex = index);
-        },
+      body: TabBarView(
+        controller: _tabController,
         children: [
           _buildJobsTab(context),
           _buildInterviewsTab(context),
