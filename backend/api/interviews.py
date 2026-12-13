@@ -1,5 +1,6 @@
 """Interview API endpoints with adaptive questioning and scoring."""
 
+import logging
 from typing import Optional
 import uuid
 import asyncio
@@ -28,6 +29,7 @@ from services.agents import get_questioning_agent, get_scoring_agent
 from services.storage import resolve_candidate_resume_text
 
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])
+logger = logging.getLogger(__name__)
 
 
 # Pydantic models
@@ -414,7 +416,10 @@ async def submit_interview(
     if interview.status == InterviewStatus.PROCESSED:
         raise HTTPException(status_code=400, detail="Interview already processed")
 
-    # Validate all questions are answered
+    # Validate conversation is non-empty and all questions are answered
+    if not interview.conversation:
+        raise HTTPException(status_code=400, detail="Cannot submit an empty interview")
+
     for question in interview.conversation:
         if question.get("answer") is None:
             raise HTTPException(status_code=400, detail="All questions must be answered")
@@ -505,12 +510,19 @@ async def _score_interview_background(
     # Create a new session for the background task
     async with async_session_factory() as db:
         try:
-            # Fetch fresh interview and job data
+            # Fetch fresh interview, job, and candidate data
             interview = await get_interview_by_id(db, interview_id)
             job = await get_job_by_id(db, job_id)
 
             if not interview or not job:
                 return
+
+            candidate = await get_user_by_id(db, interview.candidate_id)
+            resume_text = (
+                resolve_candidate_resume_text(str(candidate.id), candidate.resume)
+                if candidate
+                else ""
+            )
 
             # Call Scoring Agent
             scoring_agent = get_scoring_agent()
@@ -519,6 +531,10 @@ async def _score_interview_background(
                 job_id=job_id,
                 criteria=job.rubric.get("criteria", []),
                 conversation=conversation,
+                job_description=job.description,
+                job_title=job.title,
+                required_topics=job.rubric.get("required_topics", []),
+                candidate_resume=resume_text,
             )
 
             if not evaluation:
@@ -531,6 +547,6 @@ async def _score_interview_background(
             await update_interview_evaluation(db, interview_id, evaluation, score)
             await db.commit()
 
-        except Exception as e:
+        except Exception:
             # Log error but don't raise in background task
-            print(f"Error scoring interview {interview_id}: {str(e)}")
+            logger.exception("Error scoring interview %s", interview_id)

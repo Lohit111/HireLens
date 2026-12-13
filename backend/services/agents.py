@@ -6,6 +6,7 @@ import uuid
 from langchain_core.language_models import BaseChatModel
 
 from services.agent_graphs.questioning import QuestioningGraphRunner
+from services.agent_graphs.scoring import ScoringGraphRunner
 
 
 class MatcherAgent:
@@ -93,13 +94,20 @@ class QuestioningAgent:
 class ScoringAgent:
     """Scoring Agent - Evaluates completed interviews."""
 
+    def __init__(self, llm: Optional[BaseChatModel] = None) -> None:
+        self._runner = ScoringGraphRunner(llm=llm)
+
     async def score_interview(
         self,
         interview_id: uuid.UUID,
         job_id: uuid.UUID,
         criteria: list,
         conversation: list,
-    ) -> dict:
+        job_description: str = "",
+        job_title: str = "",
+        required_topics: Optional[list[str]] = None,
+        candidate_resume: str = "",
+    ) -> Optional[dict[str, Any]]:
         """Score a completed interview.
 
         Args:
@@ -107,9 +115,13 @@ class ScoringAgent:
             job_id: Job UUID.
             criteria: Evaluation criteria from job rubric.
             conversation: Completed conversation with all answers.
+            job_description: Optional job description for role context.
+            job_title: Optional job title for seniority/role context.
+            required_topics: Optional list of required topics from rubric.
+            candidate_resume: Optional extracted candidate resume text.
 
         Returns:
-            dict: {
+            dict or None: {
                 scores: {[criteria_name]: Float},
                 weighted_total: Float (0-100),
                 feedback: String,
@@ -118,8 +130,16 @@ class ScoringAgent:
                 weaknesses: [String]
             }
         """
-        # TODO: Implement LLM call to Scoring Agent
-        pass
+        return await self._runner.score_interview(
+            interview_id=interview_id,
+            job_id=job_id,
+            criteria=criteria,
+            conversation=conversation,
+            job_description=job_description,
+            job_title=job_title,
+            required_topics=required_topics,
+            candidate_resume=candidate_resume,
+        )
 
 
 # Global agent instances
