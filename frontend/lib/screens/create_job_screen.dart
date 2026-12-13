@@ -113,7 +113,13 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
       final maxQuestions = int.tryParse(_maxQuestionsController.text) ?? 5;
 
       final rubric = {
-        'criteria': _criteria,
+        'criteria': _criteria.map((c) {
+          return {
+            'name': c['name'],
+            'weight': (c['weight'] as num).toDouble(),
+            'max_score': (c['max_score'] as num).toDouble(),
+          };
+        }).toList(),
         'required_topics': _selectedTopics,
         'max_questions': maxQuestions,
       };

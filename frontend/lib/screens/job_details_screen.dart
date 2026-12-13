@@ -27,7 +27,10 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadJobDetails();
+    // Schedule data loading after the frame is built
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadJobDetails();
+    });
   }
 
   Future<void> _loadJobDetails() async {
