@@ -25,6 +25,7 @@ from models.interview import (
 from models.job import get_job_by_id
 from models.user import get_user_by_id
 from services.agents import get_questioning_agent, get_scoring_agent
+from services.storage import resolve_candidate_resume_text
 
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])
 
@@ -76,6 +77,9 @@ class NextQuestionResponse(BaseModel):
     question: str
     topic: str
     difficulty: str
+    reasoning: Optional[str] = None
+    feedback: Optional[str] = None
+    topics_covered: list[str] = []
 
 
 class SubmitAnswerResponse(BaseModel):
@@ -245,12 +249,41 @@ async def get_next_question(
 
     # Fetch related data
     job = await get_job_by_id(db, interview.job_id)
-    candidate = await get_user_by_id(db, interview.candidate_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
 
-    # Set status to PROCESSING if first question
+    candidate = await get_user_by_id(db, interview.candidate_id)
+    if not candidate:
+        raise HTTPException(status_code=404, detail="Candidate not found")
+
+    existing_conversation = [dict(q) for q in (interview.conversation or [])]
+
+    # Set status to PROCESSING when interview becomes active
     if interview.status == InterviewStatus.STARTED:
         await update_interview_status(db, interview_id, InterviewStatus.PROCESSING)
         await db.commit()
+
+    # Return pending unanswered question idempotently instead of generating a duplicate
+    if existing_conversation and existing_conversation[-1].get("answer") is None:
+        pending = existing_conversation[-1]
+        return NextQuestionResponse(
+            question_number=pending["question_number"],
+            question=pending["question"],
+            topic=pending["topic"],
+            difficulty=pending["difficulty"],
+            reasoning=pending.get("reasoning"),
+            feedback=pending.get("feedback"),
+            topics_covered=pending.get("topics_covered", []),
+        )
+
+    max_questions = job.rubric.get("max_questions", 5)
+    if len(existing_conversation) >= max_questions:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum number of questions reached; please submit the interview",
+        )
+
+    resume_text = resolve_candidate_resume_text(str(candidate.id), candidate.resume)
 
     # Call Questioning Agent
     questioning_agent = get_questioning_agent()
@@ -259,19 +292,36 @@ async def get_next_question(
         job_id=interview.job_id,
         job_description=job.description,
         required_topics=job.rubric.get("required_topics", []),
-        max_questions=job.rubric.get("max_questions", 5),
-        candidate_resume=candidate.resume or "",
-        current_conversation=interview.conversation,
+        max_questions=max_questions,
+        candidate_resume=resume_text,
+        current_conversation=existing_conversation,
     )
 
     if not question_data:
         raise HTTPException(status_code=500, detail="Failed to generate question")
+
+    new_turn = {
+        "question_number": question_data["question_number"],
+        "question": question_data["question"],
+        "topic": question_data["topic"],
+        "difficulty": question_data["difficulty"],
+        "reasoning": question_data.get("reasoning"),
+        "feedback": question_data.get("feedback"),
+        "topics_covered": question_data.get("topics_covered", []),
+        "answer": None,
+    }
+    updated_conversation = [*existing_conversation, new_turn]
+    await update_conversation(db, interview_id, updated_conversation)
+    await db.commit()
 
     return NextQuestionResponse(
         question_number=question_data["question_number"],
         question=question_data["question"],
         topic=question_data["topic"],
         difficulty=question_data["difficulty"],
+        reasoning=question_data.get("reasoning"),
+        feedback=question_data.get("feedback"),
+        topics_covered=question_data.get("topics_covered", []),
     )
 
 
@@ -308,13 +358,14 @@ async def submit_answer(
     if not interview.conversation:
         raise HTTPException(status_code=400, detail="No pending question")
 
-    last_question = interview.conversation[-1]
+    # Copy list so SQLAlchemy reliably detects JSON mutation
+    conversation = [dict(q) for q in interview.conversation]
+    last_question = conversation[-1]
     if last_question.get("answer") is not None:
         raise HTTPException(status_code=400, detail="All questions already answered")
 
     # Update the last question with the answer
     last_question["answer"] = answer_data.answer
-    conversation = interview.conversation
     conversation[-1] = last_question
 
     await update_conversation(db, interview_id, conversation)

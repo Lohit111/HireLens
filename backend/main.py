@@ -3,8 +3,11 @@
 import logging
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+load_dotenv()
 
 from models.database import init_db, dispose_engine
 from api.users import router as users_router

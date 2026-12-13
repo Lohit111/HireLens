@@ -1,8 +1,11 @@
 """AI agents service for interview processing."""
 
-from typing import Optional
+from typing import Any, Optional
 import uuid
-from sqlalchemy.ext.asyncio import AsyncSession
+
+from langchain_core.language_models import BaseChatModel
+
+from services.agent_graphs.questioning import QuestioningGraphRunner
 
 
 class MatcherAgent:
@@ -41,6 +44,9 @@ class MatcherAgent:
 class QuestioningAgent:
     """Questioning Agent - Generates adaptive interview questions."""
 
+    def __init__(self, llm: Optional[BaseChatModel] = None) -> None:
+        self._runner = QuestioningGraphRunner(llm=llm)
+
     async def generate_next_question(
         self,
         interview_id: uuid.UUID,
@@ -50,8 +56,8 @@ class QuestioningAgent:
         max_questions: int,
         candidate_resume: str,
         current_conversation: list,
-    ) -> dict:
-        """Generate the next interview question.
+    ) -> Optional[dict[str, Any]]:
+        """Generate the next adaptive interview question.
 
         Args:
             interview_id: Interview UUID.
@@ -63,16 +69,25 @@ class QuestioningAgent:
             current_conversation: Current Q&A list.
 
         Returns:
-            dict: {
+            dict or None: {
                 question_number: Int,
                 question: String,
                 topic: String,
                 difficulty: String (easy, medium, hard),
-                reasoning: String
-            }
+                reasoning: String,
+                feedback: Optional[String],
+                topics_covered: list[String],
+            }, or None if max_questions is reached.
         """
-        # TODO: Implement LLM call to Questioning Agent
-        pass
+        return await self._runner.generate_next_question(
+            interview_id=interview_id,
+            job_id=job_id,
+            job_description=job_description,
+            required_topics=required_topics,
+            max_questions=max_questions,
+            candidate_resume=candidate_resume,
+            current_conversation=current_conversation,
+        )
 
 
 class ScoringAgent:
