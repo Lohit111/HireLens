@@ -45,7 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Consumer<UserProvider>(
             builder: (context, userProvider, _) {
               return Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(8.0),
                 child: Center(
                   child: GestureDetector(
                     onTap: () {
@@ -56,9 +56,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       );
                     },
-                    child: Text(
-                      userProvider.currentUser?.role.toUpperCase() ?? 'Guest',
-                      style: const TextStyle(color: Colors.white),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.logout, color: Colors.white),
+                        const SizedBox(width: 8.0),
+                        Text(
+                          userProvider.currentUser?.role.toUpperCase() ?? 'Guest',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -154,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           margin: const EdgeInsets.all(8.0),
                           child: ListTile(
                             title: Text(job.title),
-                            subtitle: Text(job.description),
+                            // subtitle: Text(job.description),
                             trailing: const Icon(Icons.arrow_forward),
                             onTap: () {
                               Navigator.of(context).push(
