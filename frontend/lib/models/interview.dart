@@ -53,12 +53,18 @@ class Question {
   final String question;
   final String topic;
   final String difficulty;
+  final String? reasoning;
+  final String? feedback;
+  final List<String> topicsCovered;
 
   Question({
     required this.questionNumber,
     required this.question,
     required this.topic,
     required this.difficulty,
+    this.reasoning,
+    this.feedback,
+    this.topicsCovered = const [],
   });
 
   factory Question.fromJson(Map<String, dynamic> json) {
@@ -67,6 +73,9 @@ class Question {
       question: json['question'],
       topic: json['topic'],
       difficulty: json['difficulty'],
+      reasoning: json['reasoning'],
+      feedback: json['feedback'],
+      topicsCovered: List<String>.from(json['topics_covered'] ?? []),
     );
   }
 }

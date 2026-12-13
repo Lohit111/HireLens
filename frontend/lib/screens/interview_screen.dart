@@ -121,60 +121,104 @@ class _InterviewScreenState extends State<InterviewScreen> {
 
           return Padding(
             padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Question ${question.questionNumber}',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 8.0),
-                Chip(
-                  label: Text('${question.difficulty} - ${question.topic}'),
-                ),
-                const SizedBox(height: 24.0),
-                Text(
-                  question.question,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 32.0),
-                TextField(
-                  controller: _answerController,
-                  maxLines: 5,
-                  decoration: const InputDecoration(
-                    hintText: 'Your answer...',
-                    border: OutlineInputBorder(),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Question ${question.questionNumber}',
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                ),
-                const SizedBox(height: 24.0),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed:
-                            _isAnswered && !interviewProvider.isLoading
-                                ? () {
-                                    _loadQuestion();
-                                  }
-                                : null,
-                        child: const Text('Next Question'),
+                  const SizedBox(height: 8.0),
+                  Chip(
+                    label: Text('${question.difficulty} - ${question.topic}'),
+                  ),
+                  const SizedBox(height: 8.0),
+                  if (question.reasoning != null)
+                    Text(
+                      'Why: ${question.reasoning}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontStyle: FontStyle.italic,
+                            color: Colors.grey[600],
+                          ),
+                    ),
+                  const SizedBox(height: 16.0),
+                  if (question.topicsCovered.isNotEmpty)
+                    Wrap(
+                      spacing: 8.0,
+                      children: [
+                        Text(
+                          'Topics covered:',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        ...question.topicsCovered.map(
+                          (topic) => Chip(
+                            label: Text(topic),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 24.0),
+                  Text(
+                    question.question,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                  if (question.feedback != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12.0),
+                      child: Container(
+                        padding: const EdgeInsets.all(12.0),
+                        decoration: BoxDecoration(
+                          color: Colors.blue[50],
+                          borderRadius: BorderRadius.circular(8.0),
+                          border: Border.all(color: Colors.blue[200]!),
+                        ),
+                        child: Text(
+                          'Feedback: ${question.feedback}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 16.0),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _isAnswered && !interviewProvider.isLoading
-                            ? _submitInterview
-                            : _answerController.text.isNotEmpty &&
-                                    !interviewProvider.isLoading
-                                ? _submitAnswer
-                                : null,
-                        child: Text(_isAnswered ? 'Submit Interview' : 'Submit Answer'),
-                      ),
+                  const SizedBox(height: 32.0),
+                  TextField(
+                    controller: _answerController,
+                    maxLines: 5,
+                    decoration: const InputDecoration(
+                      hintText: 'Your answer...',
+                      border: OutlineInputBorder(),
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 24.0),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed:
+                              _isAnswered && !interviewProvider.isLoading
+                                  ? () {
+                                      _loadQuestion();
+                                    }
+                                  : null,
+                          child: const Text('Next Question'),
+                        ),
+                      ),
+                      const SizedBox(width: 16.0),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _isAnswered && !interviewProvider.isLoading
+                              ? _submitInterview
+                              : _answerController.text.isNotEmpty &&
+                                      !interviewProvider.isLoading
+                                  ? _submitAnswer
+                                  : null,
+                          child: Text(_isAnswered ? 'Submit Interview' : 'Submit Answer'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           );
         },

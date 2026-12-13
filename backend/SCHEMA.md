@@ -3,6 +3,7 @@
 ## Database Models
 
 ### User
+
 ```
 {
   id: UUID (primary key)
@@ -16,6 +17,7 @@
 ```
 
 ### Job
+
 ```
 {
   id: UUID (primary key)
@@ -39,6 +41,7 @@
 ```
 
 ### Interview
+
 ```
 {
   id: UUID (primary key)
@@ -50,6 +53,9 @@
       question: String
       topic: String
       difficulty: Enum[easy, medium, hard]
+      reasoning: String | null (explanation of question selection)
+      feedback: String | null (constructive feedback on answer)
+      topics_covered: [String] (topics addressed so far)
       answer: String | null
     }
   ]
@@ -73,6 +79,7 @@
 ### 1. Matcher Agent
 
 #### Input
+
 ```
 {
   candidate_id: UUID
@@ -84,6 +91,7 @@
 ```
 
 #### Output
+
 ```
 {
   match_score: Float (0-100)
@@ -99,6 +107,7 @@
 ### 2. Questioning Agent
 
 #### Input
+
 ```
 {
   interview_id: UUID
@@ -122,17 +131,21 @@
 ```
 
 #### Output
+
 ```
 {
   question_number: Int
   question: String
   topic: String (from required_topics)
-  difficulty: Enum[easy, medium, hard]
+  difficulty: String (easy, medium, hard)
   reasoning: String (why this question at this point)
+  feedback: String | null (constructive feedback)
+  topics_covered: [String] (topics addressed so far)
 }
 ```
 
 #### Flow
+
 1. Generate initial questions (up to max_questions)
 2. Adapt subsequent questions based on:
    - Previous answers quality
@@ -147,6 +160,7 @@
 ### 3. Scoring Agent
 
 #### Input
+
 ```
 {
   interview_id: UUID
@@ -173,6 +187,7 @@
 ```
 
 #### Output
+
 ```
 {
   scores: {
@@ -187,6 +202,7 @@
 ```
 
 #### Flow
+
 1. Receive completed interview (all questions answered)
 2. Evaluate against job rubric criteria
 3. Calculate weighted score
@@ -223,12 +239,14 @@
 ### Agent Integration Points
 
 **Matcher Agent:**
+
 - Called: When candidate applies to job
 - Input: Resume + Job description + Rubric
 - Output: Match recommendation (not stored in DB)
 - Decision: Show job to candidate if match_score > threshold
 
 **Questioning Agent:**
+
 - Called: Interview STARTED → collect questions
 - Called: After each answer → generate next question
 - Input: Job rubric required_topics, candidate resume, conversation history
@@ -236,6 +254,7 @@
 - Termination: When max_questions reached or all topics covered
 
 **Scoring Agent:**
+
 - Called: After all questions answered
 - Input: Completed conversation, job rubric criteria
 - Output: Evaluation with scores
@@ -246,6 +265,7 @@
 ## Pagination & Ranking
 
 ### List Queries
+
 ```
 get_users_by_role(role, limit=100, offset=0) → [User]
 get_jobs_by_employer(employer_id, limit=100, offset=0) → [Job]
@@ -255,9 +275,10 @@ get_interviews_by_status(status, limit=100, offset=0) → [Interview]
 ```
 
 ### Ranked Results
+
 ```
 get_ranked_interviews_by_job(job_id, limit=100, offset=0) → [Interview]
-Order: 
+Order:
   1. Status = PROCESSED (required)
   2. score DESC (non-null first)
   3. created_at ASC (tie-breaker)
@@ -268,20 +289,24 @@ Order:
 ## Enums
 
 ### UserRole
+
 - EMPLOYER
 - CANDIDATE
 
 ### InterviewStatus
+
 - STARTED
 - PROCESSING
 - PROCESSED
 
 ### Difficulty
+
 - easy
 - medium
 - hard
 
 ### Recommendation (Matcher Output)
+
 - STRONG_FIT
 - GOOD_FIT
 - MODERATE_FIT

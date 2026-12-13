@@ -5,11 +5,13 @@ Base URL: `/api`
 ## Users
 
 ### Register User
+
 ```
 POST /api/users/register
 ```
 
 **Request:**
+
 ```json
 {
   "name": "string",
@@ -19,6 +21,7 @@ POST /api/users/register
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "id": "uuid",
@@ -34,11 +37,13 @@ POST /api/users/register
 ---
 
 ### Get User by Email
+
 ```
 GET /api/users/{email}
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "id": "uuid",
@@ -54,17 +59,20 @@ GET /api/users/{email}
 ---
 
 ### Upload Resume
+
 ```
 POST /api/users/{user_id}/resume
 Content-Type: multipart/form-data
 ```
 
 **Request:**
+
 ```
 file: <PDF file (max 5 MB)>
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "user_id": "uuid",
@@ -78,11 +86,13 @@ file: <PDF file (max 5 MB)>
 ## Jobs
 
 ### Create Job
+
 ```
 POST /api/jobs
 ```
 
 **Request:**
+
 ```json
 {
   "employer_id": "uuid",
@@ -103,6 +113,7 @@ POST /api/jobs
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "id": "uuid",
@@ -118,6 +129,7 @@ POST /api/jobs
 ---
 
 ### Get Job
+
 ```
 GET /api/jobs/{job_id}
 ```
@@ -127,6 +139,7 @@ GET /api/jobs/{job_id}
 ---
 
 ### List Active Jobs
+
 ```
 GET /api/jobs?limit=100&offset=0
 ```
@@ -136,6 +149,7 @@ GET /api/jobs?limit=100&offset=0
 ---
 
 ### Get Employer's Jobs
+
 ```
 GET /api/jobs/employer/{employer_id}?limit=100&offset=0
 ```
@@ -145,11 +159,13 @@ GET /api/jobs/employer/{employer_id}?limit=100&offset=0
 ---
 
 ### Update Job
+
 ```
 PATCH /api/jobs/{job_id}
 ```
 
 **Request:** (all fields optional)
+
 ```json
 {
   "title": "string",
@@ -164,6 +180,7 @@ PATCH /api/jobs/{job_id}
 ---
 
 ### Set Job Status
+
 ```
 PATCH /api/jobs/{job_id}/status?is_active=true
 ```
@@ -175,11 +192,13 @@ PATCH /api/jobs/{job_id}/status?is_active=true
 ## Interviews
 
 ### Start Interview
+
 ```
 POST /api/interviews
 ```
 
 **Request:**
+
 ```json
 {
   "candidate_id": "uuid",
@@ -188,6 +207,7 @@ POST /api/interviews
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "id": "uuid",
@@ -204,6 +224,7 @@ POST /api/interviews
 ---
 
 ### Get Interview
+
 ```
 GET /api/interviews/{interview_id}
 ```
@@ -213,6 +234,7 @@ GET /api/interviews/{interview_id}
 ---
 
 ### List Candidate's Interviews
+
 ```
 GET /api/interviews?candidate_id=uuid&limit=100&offset=0
 ```
@@ -222,6 +244,7 @@ GET /api/interviews?candidate_id=uuid&limit=100&offset=0
 ---
 
 ### Get Next Question
+
 ```
 POST /api/interviews/{interview_id}/next-question
 ```
@@ -230,23 +253,29 @@ Calls Questioning Agent to generate next adaptive question.
 Sets status to `processing` on first call.
 
 **Response:** `200 OK`
+
 ```json
 {
   "question_number": 1,
-  "question": "string",
-  "topic": "string",
-  "difficulty": "easy|medium|hard"
+  "question": "Tell me about your experience with...",
+  "topic": "systems_design",
+  "difficulty": "medium",
+  "reasoning": "Building on your resume mentioning distributed systems",
+  "feedback": "Great, now let's explore...",
+  "topics_covered": ["systems_design"]
 }
 ```
 
 ---
 
 ### Submit Answer
+
 ```
 POST /api/interviews/{interview_id}/answer
 ```
 
 **Request:**
+
 ```json
 {
   "answer": "string"
@@ -254,6 +283,7 @@ POST /api/interviews/{interview_id}/answer
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "interview_id": "uuid",
@@ -266,6 +296,7 @@ POST /api/interviews/{interview_id}/answer
 ---
 
 ### Submit Interview for Scoring
+
 ```
 POST /api/interviews/{interview_id}/submit
 ```
@@ -274,6 +305,7 @@ Triggers Scoring Agent asynchronously (background task).
 Returns immediately with status = `processing`.
 
 **Response:** `200 OK`
+
 ```json
 {
   "id": "uuid",
@@ -288,6 +320,7 @@ Returns immediately with status = `processing`.
 ```
 
 **Background Task:**
+
 - Calls Scoring Agent with completed conversation
 - Updates Interview.evaluation, Interview.score
 - Sets status to `processed`
@@ -296,6 +329,7 @@ Returns immediately with status = `processing`.
 ---
 
 ### Get Ranked Interviews for Job
+
 ```
 GET /api/interviews/job/{job_id}/ranked?limit=100&offset=0
 ```
@@ -313,6 +347,7 @@ GET /health
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "status": "ok",
@@ -333,6 +368,7 @@ All error responses follow this format:
 ```
 
 Common status codes:
+
 - `400 Bad Request` - Validation error or business logic error
 - `404 Not Found` - Resource not found
 - `500 Internal Server Error` - Server error
@@ -344,25 +380,30 @@ Common status codes:
 ### Candidate Perspective
 
 1. **Start Interview**
+
    ```
    POST /api/interviews
    ```
 
 2. **Get First Question**
+
    ```
    POST /api/interviews/{id}/next-question
    ```
 
 3. **Loop: Answer → Next Question**
+
    ```
    POST /api/interviews/{id}/answer
    POST /api/interviews/{id}/next-question (if has_next_question=true)
    ```
 
 4. **Submit for Scoring**
+
    ```
    POST /api/interviews/{id}/submit
    ```
+
    Returns `processing` status
 
 5. **Poll for Results** (Frontend responsibility)
@@ -374,14 +415,17 @@ Common status codes:
 ### Employer Perspective
 
 1. **Create Job**
+
    ```
    POST /api/jobs
    ```
 
 2. **View All Candidates' Completed Interviews**
+
    ```
    GET /api/interviews/job/{job_id}/ranked
    ```
+
    Returns candidates ranked by interview score
 
 3. **View Individual Interview**
@@ -394,6 +438,7 @@ Common status codes:
 ## Background Tasks
 
 ### Scoring Interview
+
 - Triggered after interview submission
 - Calls Scoring Agent asynchronously
 - Updates Interview with evaluation, score, and status
@@ -404,6 +449,7 @@ Common status codes:
 ## File Storage
 
 ### Resume Upload
+
 - Bucket: `resumes` (Supabase)
 - Path: `{user_id}/resume.pdf`
 - File type: PDF only
