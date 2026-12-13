@@ -198,28 +198,27 @@ class _InterviewScreenState extends State<InterviewScreen> {
                     children: [
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: _isAnswered && !interviewProvider.isLoading
-                              ? () {
-                                  _loadQuestion();
-                                }
+                          onPressed: !interviewProvider.isLoading
+                              ? _isAnswered
+                                  ? _submitInterview
+                                  : _submitAnswer
                               : null,
-                          child: const Text('Next Question'),
+                          child: Text(
+                            _isAnswered ? 'Submit Interview' : 'Submit Answer',
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 16.0),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: _isAnswered && !interviewProvider.isLoading
-                              ? _submitInterview
-                              : _answerController.text.isNotEmpty &&
-                                      !interviewProvider.isLoading
-                                  ? _submitAnswer
-                                  : null,
-                          child: Text(_isAnswered
-                              ? 'Submit Interview'
-                              : 'Submit Answer'),
+                      if (_isAnswered && !interviewProvider.isLoading) ...[
+                        const SizedBox(width: 16.0),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () {
+                              _loadQuestion();
+                            },
+                            child: const Text('Next Question'),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ],
