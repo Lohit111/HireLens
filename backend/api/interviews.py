@@ -429,10 +429,6 @@ async def submit_interview(
     await db.commit()
 
     # Schedule background task to score the interview
-    # TODO: Issue 1 - Race Condition: If interview is updated between submit time
-    # and task execution, the task receives stale conversation data. Fix: pass
-    # interview_id only and fetch conversation inside _score_interview_background
-    # from database (change to: conversation=interview.conversation).
     background_tasks.add_task(
         _score_interview_background,
         interview_id,
