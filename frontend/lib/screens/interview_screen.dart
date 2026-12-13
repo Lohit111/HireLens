@@ -24,6 +24,10 @@ class _InterviewScreenState extends State<InterviewScreen> {
   void initState() {
     super.initState();
     _loadQuestion();
+    // Listen to text changes to trigger rebuild
+    _answerController.addListener(() {
+      setState(() {});
+    });
   }
 
   void _loadQuestion() async {
