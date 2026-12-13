@@ -16,13 +16,23 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    // Schedule data loading after the frame is built
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadData();
+    });
   }
 
   void _loadData() {
     final userProvider = context.read<UserProvider>();
     if (userProvider.isLoggedIn) {
       context.read<JobProvider>().fetchActiveJobs();
+
+      // Fetch employer jobs if user is an employer
+      if (userProvider.currentUser?.role == 'employer') {
+        context
+            .read<JobProvider>()
+            .fetchEmployerJobs(userProvider.currentUser!.id);
+      }
     }
   }
 

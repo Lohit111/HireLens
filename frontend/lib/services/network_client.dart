@@ -3,11 +3,11 @@ import 'dart:convert';
 
 class NetworkClient {
   static const String baseUrl = 'http://localhost:8000/api';
-  
+
   final http.Client _client = http.Client();
 
-  // GET request
-  Future<Map<String, dynamic>> get(String endpoint) async {
+  // GET request - returns dynamic (map or list)
+  Future<dynamic> get(String endpoint) async {
     try {
       final response = await _client.get(
         Uri.parse('$baseUrl$endpoint'),
@@ -75,8 +75,10 @@ class NetworkClient {
     String fileFieldName,
   ) async {
     try {
-      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'));
-      request.files.add(await http.MultipartFile.fromPath(fileFieldName, filePath));
+      final request =
+          http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'));
+      request.files
+          .add(await http.MultipartFile.fromPath(fileFieldName, filePath));
 
       final response = await request.send();
       final responseBody = await response.stream.bytesToString();
