@@ -1,6 +1,6 @@
 """Job model and CRUD operations for HireLens."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 import uuid
@@ -38,7 +38,7 @@ class Job(Base):
     rubric: Mapped[dict] = mapped_column(JSON, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        default=lambda: datetime.now(timezone.utc),
+        default=datetime.utcnow,
         nullable=False,
     )
 

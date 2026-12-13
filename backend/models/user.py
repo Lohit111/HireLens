@@ -1,6 +1,6 @@
 """User model and CRUD operations for HireLens."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 import uuid
@@ -39,7 +39,7 @@ class User(Base):
     resume: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     fcm_token: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        default=lambda: datetime.now(timezone.utc),
+        default=datetime.utcnow,
         nullable=False,
     )
 
