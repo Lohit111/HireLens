@@ -518,11 +518,18 @@ async def _score_interview_background(
                 return
 
             candidate = await get_user_by_id(db, interview.candidate_id)
-            resume_text = (
-                resolve_candidate_resume_text(str(candidate.id), candidate.resume)
-                if candidate
-                else ""
-            )
+            resume_text = ""
+            if candidate and candidate.resume:
+                try:
+                    resume_text = resolve_candidate_resume_text(
+                        str(candidate.id), candidate.resume
+                    )
+                except Exception as e:
+                    logger.warning(
+                        "Failed to resolve resume for candidate %s: %s",
+                        candidate.id,
+                        str(e),
+                    )
 
             # Call Scoring Agent
             scoring_agent = get_scoring_agent()
