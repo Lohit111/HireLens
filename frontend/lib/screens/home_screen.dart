@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hirelens/providers/index.dart';
 import 'login_screen.dart';
+import 'job_details_screen.dart';
+import 'create_job_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -116,13 +118,17 @@ class _HomeScreenState extends State<HomeScreen> {
           return const Center(child: CircularProgressIndicator());
         }
 
-        return ListView(
+        return Column(
           children: [
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: ElevatedButton(
                 onPressed: () {
-                  // Navigate to create job
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => const CreateJobScreen(),
+                    ),
+                  );
                 },
                 child: const Text('Create Job'),
               ),
@@ -141,7 +147,12 @@ class _HomeScreenState extends State<HomeScreen> {
                             subtitle: Text(job.description),
                             trailing: const Icon(Icons.arrow_forward),
                             onTap: () {
-                              // Navigate to job candidates
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      JobDetailsScreen(jobId: job.id),
+                                ),
+                              );
                             },
                           ),
                         );
