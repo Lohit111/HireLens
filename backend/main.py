@@ -4,8 +4,12 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from models.database import init_db, dispose_engine
+from api.users import router as users_router
+from api.jobs import router as jobs_router
+from api.interviews import router as interviews_router
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -45,6 +49,20 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+# Add CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Update in production with specific origins
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Include route modules
+app.include_router(users_router)
+app.include_router(jobs_router)
+app.include_router(interviews_router)
 
 
 @app.get("/health")

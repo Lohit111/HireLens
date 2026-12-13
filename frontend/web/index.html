@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+  <head>
+    <base href="/" />
+    <meta charset="UTF-8" />
+    <meta content="IE=Edge" http-equiv="X-UA-Compatible" />
+    <meta
+      name="description"
+      content="HireLens - AI-powered recruitment platform"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="hirelens" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+
+    <title>HireLens</title>
+    <link rel="manifest" href="manifest.json" />
+  </head>
+  <body>
+    <!-- This script installs service_worker.js to provide PWA functionality to
+         application. For more information, see:
+         https://developers.google.com/web/fundamentals/primers/service-workers -->
+    <script>
+      var serviceWorkerVersion = null;
+      var scriptLoaded = false;
+      function loadMainDartJs() {
+        if (scriptLoaded) {
+          return;
+        }
+        scriptLoaded = true;
+        var scriptTag = document.createElement("script");
+        scriptTag.src = "main.dart.js";
+        scriptTag.type = "application/javascript";
+        document.body.append(scriptTag);
+      }
+
+      if ("serviceWorker" in navigator) {
+        // Service workers are supported. Use them.
+        window.addEventListener("load", function () {
+          // Wait for registration to finish before dropping the <script> tag.
+          // Otherwise, the browser console gets a time-out message about loading
+          // the JavaScript script for the service worker.
+          var serviceWorkerUrl =
+            "flutter_service_worker.js?v=" + serviceWorkerVersion;
+          navigator.serviceWorker
+            .register(serviceWorkerUrl)
+            .then(function (reg) {
+              function waitForActivation(serviceWorker) {
+                serviceWorker.addEventListener("statechange", function () {
+                  if (serviceWorker.state == "activated") {
+                    console.log("Installed new service worker.");
+                    loadMainDartJs();
+                  }
+                });
+              }
+              if (!reg.active && (reg.installing || reg.waiting)) {
+                waitForActivation(reg.installing || reg.waiting);
+              } else if (!reg.active) {
+                // If there is no active web worker and we have installingWorker or
+                // waitingWorker, call waitForActivation immediately.
+                console.log("Installing new service worker.");
+              } else {
+                // If there is an active web worker, ask it to skip waiting.
+                console.log(
+                  "An existing service worker is already running and will" +
+                    " continue to handle all fetch requests.",
+                );
+                loadMainDartJs();
+              }
+            });
+        });
+      } else {
+        // Service workers not supported. Just drop the <script> tag.
+        loadMainDartJs();
+      }
+    </script>
+  </body>
+</html>
