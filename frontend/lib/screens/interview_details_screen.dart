@@ -10,8 +10,7 @@ class InterviewDetailsScreen extends StatefulWidget {
   });
 
   @override
-  State<InterviewDetailsScreen> createState() =>
-      _InterviewDetailsScreenState();
+  State<InterviewDetailsScreen> createState() => _InterviewDetailsScreenState();
 }
 
 class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
@@ -83,7 +82,8 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
     final summary = evaluation['summary'] as String? ?? '';
     final feedback = evaluation['feedback'] as String? ?? '';
     final strengths = (evaluation['strengths'] as List?)?.cast<String>() ?? [];
-    final weaknesses = (evaluation['weaknesses'] as List?)?.cast<String>() ?? [];
+    final weaknesses =
+        (evaluation['weaknesses'] as List?)?.cast<String>() ?? [];
 
     return Padding(
       padding: const EdgeInsets.all(16.0),
@@ -219,7 +219,8 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
     final difficulty = question['difficulty'] as String?;
     final answer = question['answer'] as String?;
     final reasoning = question['reasoning'] as String?;
-    final topicsCovered = (question['topics_covered'] as List?)?.cast<String>() ?? [];
+    final topicsCovered =
+        (question['topics_covered'] as List?)?.cast<String>() ?? [];
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),

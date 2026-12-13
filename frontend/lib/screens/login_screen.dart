@@ -122,8 +122,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     labelText: 'Role',
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'candidate', child: Text('Candidate')),
-                    DropdownMenuItem(value: 'employer', child: Text('Employer')),
+                    DropdownMenuItem(
+                        value: 'candidate', child: Text('Candidate')),
+                    DropdownMenuItem(
+                        value: 'employer', child: Text('Employer')),
                   ],
                   onChanged: (value) {
                     setState(() => _selectedRole = value ?? 'candidate');

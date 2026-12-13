@@ -132,9 +132,7 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
           );
 
       // Refresh employer jobs list
-      await context
-          .read<JobProvider>()
-          .fetchEmployerJobs(employerId);
+      await context.read<JobProvider>().fetchEmployerJobs(employerId);
 
       if (mounted) {
         Navigator.of(context).pop(true);

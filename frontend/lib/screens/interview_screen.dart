@@ -194,12 +194,11 @@ class _InterviewScreenState extends State<InterviewScreen> {
                     children: [
                       Expanded(
                         child: ElevatedButton(
-                          onPressed:
-                              _isAnswered && !interviewProvider.isLoading
-                                  ? () {
-                                      _loadQuestion();
-                                    }
-                                  : null,
+                          onPressed: _isAnswered && !interviewProvider.isLoading
+                              ? () {
+                                  _loadQuestion();
+                                }
+                              : null,
                           child: const Text('Next Question'),
                         ),
                       ),
@@ -212,7 +211,9 @@ class _InterviewScreenState extends State<InterviewScreen> {
                                       !interviewProvider.isLoading
                                   ? _submitAnswer
                                   : null,
-                          child: Text(_isAnswered ? 'Submit Interview' : 'Submit Answer'),
+                          child: Text(_isAnswered
+                              ? 'Submit Interview'
+                              : 'Submit Answer'),
                         ),
                       ),
                     ],

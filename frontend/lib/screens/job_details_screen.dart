@@ -39,13 +39,12 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
 
       // Get ranked interviews for this job
       await context.read<InterviewProvider>().getRankedInterviews(widget.jobId);
-      _rankedInterviews =
-          context.read<InterviewProvider>().rankedInterviews;
+      _rankedInterviews = context.read<InterviewProvider>().rankedInterviews;
 
       // Get the job details from the job list
       final jobProvider = context.read<JobProvider>();
-      _job = jobProvider.employerJobs
-          .firstWhere((job) => job.id == widget.jobId);
+      _job =
+          jobProvider.employerJobs.firstWhere((job) => job.id == widget.jobId);
 
       setState(() => _isLoading = false);
     } catch (e) {
@@ -98,7 +97,8 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                             ),
                             const SizedBox(height: 12.0),
                             Chip(
-                              label: Text(_job.isActive ? 'Active' : 'Inactive'),
+                              label:
+                                  Text(_job.isActive ? 'Active' : 'Inactive'),
                               backgroundColor: _job.isActive
                                   ? Colors.green[100]
                                   : Colors.grey[300],
@@ -125,11 +125,13 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
-                      if (_rankedInterviews == null || _rankedInterviews!.isEmpty)
+                      if (_rankedInterviews == null ||
+                          _rankedInterviews!.isEmpty)
                         Padding(
                           padding: const EdgeInsets.all(16.0),
                           child: const Center(
-                            child: Text('No candidates have completed interviews yet'),
+                            child: Text(
+                                'No candidates have completed interviews yet'),
                           ),
                         )
                       else
@@ -155,12 +157,13 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                                   children: [
                                     Text(
                                       'Score: ${interview.score?.toStringAsFixed(1) ?? "N/A"}/100',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
                                     ),
                                     Text(
-                                      interview.isProcessed ? 'Completed' : 'Processing',
+                                      interview.isProcessed
+                                          ? 'Completed'
+                                          : 'Processing',
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall

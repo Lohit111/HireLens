@@ -4,6 +4,7 @@ import 'package:hirelens/providers/index.dart';
 import 'login_screen.dart';
 import 'job_details_screen.dart';
 import 'create_job_screen.dart';
+import 'candidate_home_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -59,12 +60,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.logout, color: Colors.white),
+                        const Icon(Icons.logout, color: Colors.black),
                         const SizedBox(width: 8.0),
                         Text(
-                          userProvider.currentUser?.role.toUpperCase() ?? 'Guest',
+                          userProvider.currentUser?.role.toUpperCase() ??
+                              'Guest',
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: Colors.black,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -84,50 +86,12 @@ class _HomeScreenState extends State<HomeScreen> {
           }
 
           if (userProvider.currentUser?.role == 'candidate') {
-            return _buildCandidateView(context);
+            return const CandidateHomeScreen();
           } else {
             return _buildEmployerView(context);
           }
         },
       ),
-    );
-  }
-
-  Widget _buildCandidateView(BuildContext context) {
-    return Consumer<JobProvider>(
-      builder: (context, jobProvider, _) {
-        if (jobProvider.isLoading) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        if (jobProvider.error != null) {
-          return Center(
-            child: Text('Error: ${jobProvider.error}'),
-          );
-        }
-
-        if (jobProvider.jobs.isEmpty) {
-          return const Center(child: Text('No jobs available'));
-        }
-
-        return ListView.builder(
-          itemCount: jobProvider.jobs.length,
-          itemBuilder: (context, index) {
-            final job = jobProvider.jobs[index];
-            return Card(
-              margin: const EdgeInsets.all(8.0),
-              child: ListTile(
-                title: Text(job.title),
-                subtitle: Text(job.description),
-                trailing: const Icon(Icons.arrow_forward),
-                onTap: () {
-                  // Navigate to job details
-                },
-              ),
-            );
-          },
-        );
-      },
     );
   }
 

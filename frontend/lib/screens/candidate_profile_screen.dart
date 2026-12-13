@@ -15,8 +15,7 @@ class CandidateProfileScreen extends StatefulWidget {
   });
 
   @override
-  State<CandidateProfileScreen> createState() =>
-      _CandidateProfileScreenState();
+  State<CandidateProfileScreen> createState() => _CandidateProfileScreenState();
 }
 
 class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
@@ -80,7 +79,8 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
               ),
               const SizedBox(height: 16.0),
               // Resume Section
-              if (widget.resumePath != null && widget.resumePath!.isNotEmpty) ...[
+              if (widget.resumePath != null &&
+                  widget.resumePath!.isNotEmpty) ...[
                 Text(
                   'Resume',
                   style: Theme.of(context).textTheme.titleMedium,
@@ -119,7 +119,8 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
                           onPressed: () {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Resume download not yet implemented'),
+                                content:
+                                    Text('Resume download not yet implemented'),
                               ),
                             );
                           },
