@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:hirelens/providers/index.dart';
 
 class InterviewScreen extends StatefulWidget {
@@ -21,10 +19,6 @@ class InterviewScreen extends StatefulWidget {
 class _InterviewScreenState extends State<InterviewScreen> {
   final _answerController = TextEditingController();
   bool _isAnswered = false;
-  late stt.SpeechToText _speechToText;
-  late FlutterTts _flutterTts;
-  bool _isListening = false;
-  bool _isTextToSpeechAvailable = true;
 
   @override
   void initState() {
@@ -34,80 +28,6 @@ class _InterviewScreenState extends State<InterviewScreen> {
     _answerController.addListener(() {
       setState(() {});
     });
-    
-    // Initialize speech to text
-    _speechToText = stt.SpeechToText();
-    _initializeSpeechToText();
-    
-    // Initialize text to speech
-    _flutterTts = FlutterTts();
-    _initializeTextToSpeech();
-  }
-
-  Future<void> _initializeSpeechToText() async {
-    try {
-      bool available = await _speechToText.initialize(
-        onError: (error) {
-          print('Error: $error');
-        },
-        onStatus: (status) {
-          print('Status: $status');
-        },
-      );
-      if (!available) {
-        print('Speech to text not available');
-      }
-    } catch (e) {
-      print('Error initializing speech to text: $e');
-    }
-  }
-
-  Future<void> _initializeTextToSpeech() async {
-    try {
-      await _flutterTts.setLanguage('en-US');
-      await _flutterTts.setPitch(1.0);
-      await _flutterTts.setSpeechRate(0.5);
-    } catch (e) {
-      print('Error initializing text to speech: $e');
-      setState(() => _isTextToSpeechAvailable = false);
-    }
-  }
-
-  Future<void> _startListening() async {
-    if (!_isListening) {
-      bool available = await _speechToText.initialize();
-      if (available) {
-        setState(() => _isListening = true);
-        _speechToText.listen(
-          onResult: (result) {
-            setState(() {
-              _answerController.text = result.recognizedWords;
-            });
-          },
-          listenFor: const Duration(seconds: 60),
-          pauseFor: const Duration(seconds: 3),
-        );
-      }
-    } else {
-      _stopListening();
-    }
-  }
-
-  void _stopListening() {
-    if (_isListening) {
-      _speechToText.stop();
-      setState(() => _isListening = false);
-    }
-  }
-
-  Future<void> _speakQuestion(String question) async {
-    if (_isTextToSpeechAvailable) {
-      try {
-        await _flutterTts.speak(question);
-      } catch (e) {
-        print('Error speaking: $e');
-      }
-    }
   }
 
   void _loadQuestion() async {
@@ -184,8 +104,6 @@ class _InterviewScreenState extends State<InterviewScreen> {
   @override
   void dispose() {
     _answerController.dispose();
-    _speechToText.stop();
-    _flutterTts.stop();
     super.dispose();
   }
 
@@ -246,22 +164,9 @@ class _InterviewScreenState extends State<InterviewScreen> {
                       ],
                     ),
                   const SizedBox(height: 24.0),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        question.question,
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                      if (_isTextToSpeechAvailable)
-                        FloatingActionButton.small(
-                          onPressed: () {
-                            _speakQuestion(question.question);
-                          },
-                          tooltip: 'Read question',
-                          child: const Icon(Icons.volume_up),
-                        ),
-                    ],
+                  Text(
+                    question.question,
+                    style: Theme.of(context).textTheme.bodyLarge,
                   ),
                   if (question.feedback != null)
                     Padding(
@@ -280,48 +185,13 @@ class _InterviewScreenState extends State<InterviewScreen> {
                       ),
                     ),
                   const SizedBox(height: 32.0),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _answerController,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                            hintText: 'Your answer...',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8.0),
-                      Column(
-                        children: [
-                          FloatingActionButton(
-                            onPressed: _startListening,
-                            backgroundColor: _isListening
-                                ? Colors.red
-                                : Colors.blue,
-                            tooltip: _isListening
-                                ? 'Stop listening'
-                                : 'Start speaking',
-                            child: Icon(
-                              _isListening ? Icons.mic : Icons.mic_none,
-                              color: Colors.white,
-                            ),
-                          ),
-                          if (_isListening)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4.0),
-                              child: Text(
-                                'Listening...',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(color: Colors.red),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+                  TextField(
+                    controller: _answerController,
+                    maxLines: 5,
+                    decoration: const InputDecoration(
+                      hintText: 'Your answer...',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                   const SizedBox(height: 24.0),
                   Row(
