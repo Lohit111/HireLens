@@ -58,3 +58,13 @@ Phase 3: Explicitly Defer or Cut
 #2 AI-Powered Cheating Detection (Gaze Tracking): Cut. Cross-platform camera/ML gaze tracking across Flutter Android, Web, and Desktop is heavy, brittle, battery-draining, and prone to false positives when candidates look down to think. If proctoring is ever needed, log simple browser/app focus-loss (AppLifecycleState.paused) events instead.
 
 #8 Interview Reminders: Defer to last (optional). Because HireLens interviews are asynchronous/on-demand rather than scheduled calendar slots, custom snooze schedulers add background cron/notification complexity for low user value.
+
+
+
+
+
+
+
+
+ranking in employer job page
+tts

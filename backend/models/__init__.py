@@ -5,6 +5,7 @@ from models.enums import UserRole, InterviewStatus
 from models.user import User
 from models.job import Job
 from models.interview import Interview
+from models.external_job import ExternalJob
 
 __all__ = [
     "Base",
@@ -17,4 +18,5 @@ __all__ = [
     "User",
     "Job",
     "Interview",
+    "ExternalJob",
 ]

@@ -63,6 +63,9 @@ class _MyAppState extends State<MyApp> {
           create: (_) => JobProvider(networkClient: networkClient),
         ),
         ChangeNotifierProvider(
+          create: (_) => ExternalJobsProvider(networkClient: networkClient),
+        ),
+        ChangeNotifierProvider(
           create: (_) => InterviewProvider(networkClient: networkClient),
         ),
       ],

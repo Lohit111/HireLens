@@ -84,6 +84,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     label: 'Jobs',
                   ),
                   const BottomNavigationBarItem(
+                    icon: Icon(Icons.public),
+                    label: 'External',
+                  ),
+                  const BottomNavigationBarItem(
                     icon: Icon(Icons.assignment),
                     label: 'Interviews',
                   ),
@@ -116,6 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return [
         const candidate_screens.CandidateProfileScreen(),
         const candidate_screens.CandidateJobsScreen(),
+        const candidate_screens.ExternalJobs(),
         candidate_screens.CandidateInterviewsScreen(userId: user.id.toString()),
         _buildSettingsTab(),
       ][_selectedTab];

@@ -15,6 +15,8 @@ from api.users import router as users_router
 from api.jobs import router as jobs_router
 from api.interviews import router as interviews_router
 from api.matcher import router as matcher_router
+from api.background import router as background_router
+from services.background import background_workers
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -47,15 +49,15 @@ async def lifespan(app: FastAPI):
             "Set FIREBASE_SERVICE_ACCOUNT_KEY_PATH environment variable to enable."
         )
 
-    yield
-
-    # Shutdown
-    logger.info("Shutting down HireLens backend...")
     try:
-        await dispose_engine()
-        logger.info("Database engine disposed successfully")
-    except Exception as e:
-        logger.error(f"Error during shutdown: {e}")
+        async with background_workers():
+            yield
+    finally:
+        logger.info("Shutting down HireLens backend...")
+        try:
+            await dispose_engine()
+        except Exception as e:
+            logger.error(f"Error during shutdown: {e}")
 
 
 # Create FastAPI application
@@ -80,6 +82,7 @@ app.include_router(users_router)
 app.include_router(jobs_router)
 app.include_router(interviews_router)
 app.include_router(matcher_router)
+app.include_router(background_router)
 
 
 @app.get("/health")
