@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:record/record.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:hirelens/providers/index.dart';
 
 class InterviewScreen extends StatefulWidget {
@@ -21,8 +21,10 @@ class InterviewScreen extends StatefulWidget {
 class _InterviewScreenState extends State<InterviewScreen> {
   final _answerController = TextEditingController();
   bool _isAnswered = false;
-  late AudioRecorder _recorder;
-  bool _isRecording = false;
+  late stt.SpeechToText _speechToText;
+  late FlutterTts _flutterTts;
+  bool _isListening = false;
+  bool _isSpeaking = false;
 
   @override
   void initState() {
@@ -35,8 +37,90 @@ class _InterviewScreenState extends State<InterviewScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadQuestion();
     });
-    
-    _recorder = AudioRecorder();
+
+    _initializeSpeech();
+    _initializeTts();
+  }
+
+  Future<void> _initializeSpeech() async {
+    try {
+      _speechToText = stt.SpeechToText();
+      await _speechToText.initialize(
+        onError: (error) => print('Error: $error'),
+        onStatus: (status) => print('Status: $status'),
+      );
+    } catch (e) {
+      print('Error initializing speech: $e');
+    }
+  }
+
+  Future<void> _initializeTts() async {
+    try {
+      _flutterTts = FlutterTts();
+      await _flutterTts.setLanguage('en-US');
+      await _flutterTts.setPitch(1.0);
+      await _flutterTts.setSpeechRate(0.5);
+
+      _flutterTts.setCompletionHandler(() {
+        setState(() => _isSpeaking = false);
+      });
+    } catch (e) {
+      print('Warning: TTS initialization failed: $e');
+      // TTS is optional, app continues without it
+    }
+  }
+
+  Future<void> _startListening() async {
+    if (!_isListening) {
+      try {
+        bool available = await _speechToText.initialize();
+        if (available) {
+          setState(() => _isListening = true);
+          _speechToText.listen(
+            onResult: (result) {
+              setState(() {
+                _answerController.text = result.recognizedWords;
+              });
+            },
+            listenFor: const Duration(seconds: 60),
+            pauseFor: const Duration(seconds: 3),
+          );
+        }
+      } catch (e) {
+        print('Error starting listening: $e');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    } else {
+      _stopListening();
+    }
+  }
+
+  void _stopListening() {
+    if (_isListening) {
+      _speechToText.stop();
+      setState(() => _isListening = false);
+    }
+  }
+
+  Future<void> _speakQuestion(String question) async {
+    try {
+      if (_flutterTts == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Text-to-speech not available')),
+        );
+        return;
+      }
+      setState(() => _isSpeaking = true);
+      await _flutterTts.speak(question);
+    } catch (e) {
+      print('Error speaking: $e');
+      setState(() => _isSpeaking = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('TTS Error: $e')),
+      );
+    }
   }
 
   void _loadQuestion() async {
@@ -113,7 +197,8 @@ class _InterviewScreenState extends State<InterviewScreen> {
   @override
   void dispose() {
     _answerController.dispose();
-    _recorder.dispose();
+    _speechToText.stop();
+    _flutterTts.stop();
     super.dispose();
   }
 
@@ -174,9 +259,24 @@ class _InterviewScreenState extends State<InterviewScreen> {
                       ],
                     ),
                   const SizedBox(height: 24.0),
-                  Text(
-                    question.question,
-                    style: Theme.of(context).textTheme.bodyLarge,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          question.question,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          _isSpeaking ? Icons.volume_up : Icons.volume_down,
+                          color: _isSpeaking ? Colors.blue : Colors.grey,
+                        ),
+                        onPressed: () => _speakQuestion(question.question),
+                        tooltip: 'Read question aloud',
+                      ),
+                    ],
                   ),
                   if (question.feedback != null)
                     Padding(
@@ -202,36 +302,42 @@ class _InterviewScreenState extends State<InterviewScreen> {
                           controller: _answerController,
                           maxLines: 5,
                           decoration: const InputDecoration(
-                            hintText: 'Your answer...',
+                            hintText: 'Your answer... (or use microphone)',
                             border: OutlineInputBorder(),
                           ),
                         ),
                       ),
                       const SizedBox(width: 12.0),
                       Column(
+                        mainAxisAlignment: MainAxisAlignment.start,
                         children: [
                           GestureDetector(
-                            onLongPress: _isRecording ? null : _startRecording,
-                            onLongPressUp: _isRecording ? _stopRecording : null,
+                            onTapDown: (_) => _startListening(),
+                            onTapUp: (_) => _stopListening(),
+                            onTapCancel: _stopListening,
                             child: FloatingActionButton(
                               backgroundColor:
-                                  _isRecording ? Colors.red : Colors.blue,
+                                  _isListening ? Colors.red : Colors.blue,
                               onPressed: null,
+                              tooltip: _isListening
+                                  ? 'Listening...'
+                                  : 'Press and speak',
                               child: Icon(
-                                _isRecording ? Icons.mic : Icons.mic_none,
+                                _isListening ? Icons.mic : Icons.mic_none,
                                 color: Colors.white,
                               ),
                             ),
                           ),
-                          if (_isRecording)
+                          if (_isListening)
                             Padding(
                               padding: const EdgeInsets.only(top: 8.0),
                               child: Text(
-                                'Recording...',
+                                'Listening...',
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall
                                     ?.copyWith(color: Colors.red),
+                                textAlign: TextAlign.center,
                               ),
                             ),
                         ],
