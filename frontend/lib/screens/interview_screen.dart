@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:record/record.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:hirelens/providers/index.dart';
 
 class InterviewScreen extends StatefulWidget {
@@ -19,6 +21,8 @@ class InterviewScreen extends StatefulWidget {
 class _InterviewScreenState extends State<InterviewScreen> {
   final _answerController = TextEditingController();
   bool _isAnswered = false;
+  late AudioRecorder _recorder;
+  bool _isRecording = false;
 
   @override
   void initState() {
@@ -31,6 +35,8 @@ class _InterviewScreenState extends State<InterviewScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadQuestion();
     });
+    
+    _recorder = AudioRecorder();
   }
 
   void _loadQuestion() async {
@@ -107,6 +113,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
   @override
   void dispose() {
     _answerController.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
@@ -188,13 +195,48 @@ class _InterviewScreenState extends State<InterviewScreen> {
                       ),
                     ),
                   const SizedBox(height: 32.0),
-                  TextField(
-                    controller: _answerController,
-                    maxLines: 5,
-                    decoration: const InputDecoration(
-                      hintText: 'Your answer...',
-                      border: OutlineInputBorder(),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _answerController,
+                          maxLines: 5,
+                          decoration: const InputDecoration(
+                            hintText: 'Your answer...',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12.0),
+                      Column(
+                        children: [
+                          GestureDetector(
+                            onLongPress: _isRecording ? null : _startRecording,
+                            onLongPressUp: _isRecording ? _stopRecording : null,
+                            child: FloatingActionButton(
+                              backgroundColor:
+                                  _isRecording ? Colors.red : Colors.blue,
+                              onPressed: null,
+                              child: Icon(
+                                _isRecording ? Icons.mic : Icons.mic_none,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          if (_isRecording)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8.0),
+                              child: Text(
+                                'Recording...',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: Colors.red),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 24.0),
                   Row(
