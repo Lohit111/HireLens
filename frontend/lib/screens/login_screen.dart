@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hirelens/providers/index.dart';
+import 'package:hirelens/services/firebase_service.dart';
 import 'home_screen.dart';
+import 'resume_upload_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -25,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _handleSubmit() async {
     final userProvider = context.read<UserProvider>();
+    final firebaseService = FirebaseService();
 
     if (_isRegistering) {
       // Register mode
@@ -43,9 +46,34 @@ class _LoginScreenState extends State<LoginScreen> {
         );
 
         if (mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => const HomeScreen()),
-          );
+          // Register FCM token with backend
+          final userId = userProvider.currentUser?.id;
+          if (userId != null) {
+            print('[LOGIN] Registering FCM token for user: $userId');
+            await firebaseService.registerTokenWithBackend(userId.toString());
+          }
+
+          // For candidates, show resume upload screen
+          if (_selectedRole == 'candidate') {
+            final resumed = await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (context) => ResumeUploadScreen(
+                  userId: userProvider.currentUser!.id,
+                  candidateName: userProvider.currentUser!.name,
+                ),
+              ),
+            );
+            // Continue to home regardless of resume upload result
+            if (mounted) {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (context) => const HomeScreen()),
+              );
+            }
+          } else {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (context) => const HomeScreen()),
+            );
+          }
         }
       } catch (e) {
         if (mounted) {
@@ -67,6 +95,13 @@ class _LoginScreenState extends State<LoginScreen> {
         await userProvider.getUserByEmail(_emailController.text);
 
         if (mounted) {
+          // Register FCM token with backend after login
+          final userId = userProvider.currentUser?.id;
+          if (userId != null) {
+            print('[LOGIN] Registering FCM token for user: $userId');
+            await firebaseService.registerTokenWithBackend(userId.toString());
+          }
+
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (context) => const HomeScreen()),
           );

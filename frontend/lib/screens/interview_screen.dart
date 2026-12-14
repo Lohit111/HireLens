@@ -45,12 +45,33 @@ class _InterviewScreenState extends State<InterviewScreen> {
   Future<void> _initializeSpeech() async {
     try {
       _speechToText = stt.SpeechToText();
-      await _speechToText.initialize(
-        onError: (error) => print('Error: $error'),
-        onStatus: (status) => print('Status: $status'),
+
+      // Check if device has speech recognition available
+      bool available = await _speechToText.initialize(
+        onError: (error) {
+          print('Speech-to-text error: $error');
+        },
+        onStatus: (status) {
+          print('Speech-to-text status: $status');
+        },
+        debugLogging: true,
       );
+
+      print('Speech recognition available: $available');
+
+      if (!available) {
+        print('WARNING: Speech recognition not available on this device');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Speech recognition service not available. Please use the text field to enter your answer.',
+            ),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
     } catch (e) {
-      print('Error initializing speech: $e');
+      print('Error initializing speech recognition: $e');
     }
   }
 
@@ -70,30 +91,70 @@ class _InterviewScreenState extends State<InterviewScreen> {
     }
   }
 
-  Future<void> _startListening() async {
+  Future<void> _toggleListening() async {
     if (!_isListening) {
+      // Stop TTS if it's playing
       try {
-        bool available = await _speechToText.initialize();
-        if (available) {
-          setState(() => _isListening = true);
-          _speechToText.listen(
-            onResult: (result) {
-              setState(() {
-                _answerController.text = result.recognizedWords;
-              });
-            },
-            listenFor: const Duration(seconds: 60),
-            pauseFor: const Duration(seconds: 3),
-          );
-        }
+        await _flutterTts.stop();
       } catch (e) {
-        print('Error starting listening: $e');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        print('Error stopping TTS: $e');
       }
+
+      _startListening();
     } else {
       _stopListening();
+    }
+  }
+
+  Future<void> _startListening() async {
+    try {
+      print('Start listening button pressed');
+
+      // Check if speech recognition is available
+      if (!_speechToText.isAvailable) {
+        print('Speech recognition not available');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Speech recognition is not available on this device. Please type your answer or install a speech recognition app.',
+            ),
+            duration: Duration(seconds: 3),
+          ),
+        );
+        return;
+      }
+
+      setState(() => _isListening = true);
+      print('Starting to listen...');
+
+      _speechToText.listen(
+        onResult: (result) {
+          print(
+              'Recognized: ${result.recognizedWords} (final: ${result.finalResult})');
+          setState(() {
+            if (result.recognizedWords.isNotEmpty) {
+              _answerController.text = result.recognizedWords;
+            }
+            if (result.finalResult) {
+              print('Final result received');
+              _stopListening();
+            }
+          });
+        },
+        listenFor: const Duration(seconds: 180), // Max listen duration
+        pauseFor: const Duration(
+            seconds: 10), // Wait 10 seconds of silence before stopping
+        partialResults: true,
+        onSoundLevelChange: (level) {
+          print('Sound level: $level dB');
+        },
+      );
+    } catch (e) {
+      print('Error starting listening: $e');
+      setState(() => _isListening = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Microphone error: $e')),
+      );
     }
   }
 
@@ -131,6 +192,13 @@ class _InterviewScreenState extends State<InterviewScreen> {
       if (mounted) {
         setState(() => _isAnswered = false);
         _answerController.clear();
+
+        // Auto-play TTS for the new question
+        final question = context.read<InterviewProvider>().currentQuestion;
+        if (question != null) {
+          await Future.delayed(const Duration(milliseconds: 500));
+          _speakQuestion(question.question);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -149,6 +217,11 @@ class _InterviewScreenState extends State<InterviewScreen> {
         );
       }
       return;
+    }
+
+    // Stop listening if active
+    if (_isListening) {
+      _stopListening();
     }
 
     final interviewProvider = context.read<InterviewProvider>();
@@ -174,6 +247,18 @@ class _InterviewScreenState extends State<InterviewScreen> {
   }
 
   void _submitInterview() async {
+    // Stop listening if active
+    if (_isListening) {
+      _stopListening();
+    }
+
+    // Stop TTS if playing
+    try {
+      await _flutterTts.stop();
+    } catch (e) {
+      print('Error stopping TTS: $e');
+    }
+
     try {
       await context
           .read<InterviewProvider>()
@@ -224,127 +309,124 @@ class _InterviewScreenState extends State<InterviewScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Question ${question.questionNumber}',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8.0),
-                  Chip(
-                    label: Text('${question.difficulty} - ${question.topic}'),
-                  ),
-                  const SizedBox(height: 8.0),
-                  if (question.reasoning != null)
+                  if (!_isAnswered) ...[
                     Text(
-                      'Why: ${question.reasoning}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontStyle: FontStyle.italic,
-                            color: Colors.grey[600],
-                          ),
+                      'Question ${question.questionNumber}',
+                      style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                  const SizedBox(height: 16.0),
-                  if (question.topicsCovered.isNotEmpty)
-                    Wrap(
-                      spacing: 8.0,
-                      children: [
-                        Text(
-                          'Topics covered:',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        ...question.topicsCovered.map(
-                          (topic) => Chip(
-                            label: Text(topic),
-                            visualDensity: VisualDensity.compact,
+                    const SizedBox(height: 8.0),
+                    Chip(
+                      label: Text('${question.difficulty} - ${question.topic}'),
+                    ),
+                    const SizedBox(height: 8.0),
+                    if (question.reasoning != null)
+                      Text(
+                        'Why: ${question.reasoning}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontStyle: FontStyle.italic,
+                              color: Colors.grey[600],
+                            ),
+                      ),
+                    const SizedBox(height: 16.0),
+                    if (question.topicsCovered.isNotEmpty)
+                      Wrap(
+                        spacing: 8.0,
+                        children: [
+                          Text(
+                            'Topics covered:',
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          ...question.topicsCovered.map(
+                            (topic) => Chip(
+                              label: Text(topic),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 24.0),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            question.question,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(
+                            _isSpeaking ? Icons.volume_up : Icons.volume_down,
+                            color: _isSpeaking ? Colors.blue : Colors.grey,
+                          ),
+                          onPressed: () => _speakQuestion(question.question),
+                          tooltip: 'Read question aloud',
                         ),
                       ],
                     ),
-                  const SizedBox(height: 24.0),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          question.question,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          _isSpeaking ? Icons.volume_up : Icons.volume_down,
-                          color: _isSpeaking ? Colors.blue : Colors.grey,
-                        ),
-                        onPressed: () => _speakQuestion(question.question),
-                        tooltip: 'Read question aloud',
-                      ),
-                    ],
-                  ),
-                  if (question.feedback != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12.0),
-                      child: Container(
-                        padding: const EdgeInsets.all(12.0),
-                        decoration: BoxDecoration(
-                          color: Colors.blue[50],
-                          borderRadius: BorderRadius.circular(8.0),
-                          border: Border.all(color: Colors.blue[200]!),
-                        ),
-                        child: Text(
-                          'Feedback: ${question.feedback}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 32.0),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _answerController,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                            hintText: 'Your answer... (or use microphone)',
-                            border: OutlineInputBorder(),
+                    if (question.feedback != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12.0),
+                        child: Container(
+                          padding: const EdgeInsets.all(12.0),
+                          decoration: BoxDecoration(
+                            color: Colors.blue[50],
+                            borderRadius: BorderRadius.circular(8.0),
+                            border: Border.all(color: Colors.blue[200]!),
+                          ),
+                          child: Text(
+                            'Feedback: ${question.feedback}',
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12.0),
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        children: [
-                          GestureDetector(
-                            onTapDown: (_) => _startListening(),
-                            onTapUp: (_) => _stopListening(),
-                            onTapCancel: _stopListening,
-                            child: FloatingActionButton(
+                    const SizedBox(height: 32.0),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _answerController,
+                            maxLines: 5,
+                            decoration: const InputDecoration(
+                              hintText: 'Your answer... (or use microphone)',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12.0),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            FloatingActionButton(
                               backgroundColor:
                                   _isListening ? Colors.red : Colors.blue,
-                              onPressed: null,
+                              onPressed: _toggleListening,
                               tooltip: _isListening
-                                  ? 'Listening...'
-                                  : 'Press and speak',
+                                  ? 'Tap to stop listening'
+                                  : 'Tap to start listening',
                               child: Icon(
                                 _isListening ? Icons.mic : Icons.mic_none,
                                 color: Colors.white,
                               ),
                             ),
-                          ),
-                          if (_isListening)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8.0),
-                              child: Text(
-                                'Listening...',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(color: Colors.red),
-                                textAlign: TextAlign.center,
+                            if (_isListening)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8.0),
+                                child: Text(
+                                  'Listening...',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(color: Colors.red),
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24.0),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24.0),
+                  ],
                   Row(
                     children: [
                       Expanded(

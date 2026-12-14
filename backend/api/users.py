@@ -13,6 +13,7 @@ from models.user import (
     get_user_by_id,
     get_user_by_email,
     update_resume,
+    update_fcm_token,
 )
 from services.storage import get_storage_service
 
@@ -51,6 +52,19 @@ class ResumeUploadResponse(BaseModel):
 
     user_id: uuid.UUID
     resume_path: str
+    message: str
+
+
+class FCMTokenUpdate(BaseModel):
+    """FCM token update request."""
+
+    fcm_token: str
+
+
+class FCMTokenResponse(BaseModel):
+    """FCM token update response."""
+
+    user_id: uuid.UUID
     message: str
 
 
@@ -147,9 +161,20 @@ async def upload_resume(
     Raises:
         HTTPException: If validation fails or upload fails.
     """
-    # Validate file type
-    if file.content_type != "application/pdf":
-        raise HTTPException(status_code=400, detail="Only PDF files allowed")
+    # Validate file type - check both content_type and filename
+    content_type = file.content_type or ""
+    filename = file.filename or ""
+    
+    is_pdf = (
+        content_type == "application/pdf" or
+        filename.lower().endswith(".pdf")
+    )
+    
+    if not is_pdf:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Only PDF files allowed (got {content_type or 'unknown type'})"
+        )
 
     # Read file content
     file_content = await file.read()
@@ -179,3 +204,44 @@ async def upload_resume(
         resume_path=resume_path,
         message="Resume uploaded successfully",
     )
+
+
+@router.post("/{user_id}/fcm-token", response_model=FCMTokenResponse)
+async def update_user_fcm_token(
+    user_id: uuid.UUID,
+    request: FCMTokenUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    """Update user's Firebase Cloud Messaging token.
+
+    This endpoint should be called by the mobile app when it obtains
+    a new FCM token from Firebase Cloud Messaging.
+
+    Args:
+        user_id: User ID (UUID).
+        request: FCM token to update.
+        db: Database session.
+
+    Returns:
+        FCMTokenResponse: Confirmation message.
+
+    Raises:
+        HTTPException: If user not found or update fails.
+    """
+    if not request.fcm_token or not request.fcm_token.strip():
+        raise HTTPException(status_code=400, detail="FCM token cannot be empty")
+
+    user = await get_user_by_id(db, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    await update_fcm_token(db, user_id, request.fcm_token)
+    await db.commit()
+
+    print(f"[API] FCM token updated for user {user_id}")
+
+    return FCMTokenResponse(
+        user_id=user_id,
+        message="FCM token updated successfully",
+    )
+

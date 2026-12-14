@@ -67,15 +67,23 @@ class UserProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _networkClient.uploadFile(
+      final response = await _networkClient.uploadFile(
         '/users/$userId/resume',
         filePath,
         'file',
       );
 
-      // Refresh user data
+      // Update resume path in current user
       if (_currentUser != null) {
-        await getUserByEmail(_currentUser!.email);
+        _currentUser = User(
+          id: _currentUser!.id,
+          name: _currentUser!.name,
+          email: _currentUser!.email,
+          role: _currentUser!.role,
+          resume: response['resume_path'],
+          fcmToken: _currentUser!.fcmToken,
+          createdAt: _currentUser!.createdAt,
+        );
       }
 
       _isLoading = false;

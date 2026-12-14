@@ -10,9 +10,11 @@ from fastapi.middleware.cors import CORSMiddleware
 load_dotenv()
 
 from models.database import init_db, dispose_engine
+from services.firebase_config import initialize_firebase
 from api.users import router as users_router
 from api.jobs import router as jobs_router
 from api.interviews import router as interviews_router
+from api.matcher import router as matcher_router
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -33,6 +35,17 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
         raise
+    
+    # Initialize Firebase
+    firebase_ready = initialize_firebase()
+    if firebase_ready:
+        logger.info("Firebase Cloud Messaging initialized")
+    else:
+        logger.warning(
+            "Firebase Cloud Messaging not configured. "
+            "Notifications will not be sent. "
+            "Set FIREBASE_SERVICE_ACCOUNT_KEY_PATH environment variable to enable."
+        )
 
     yield
 
@@ -66,6 +79,7 @@ app.add_middleware(
 app.include_router(users_router)
 app.include_router(jobs_router)
 app.include_router(interviews_router)
+app.include_router(matcher_router)
 
 
 @app.get("/health")
@@ -87,3 +101,4 @@ if __name__ == "__main__":
         port=8000,
         reload=True,
     )
+
