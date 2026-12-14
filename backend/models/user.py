@@ -250,3 +250,22 @@ async def update_fcm_token(
         User or None: The updated user if found.
     """
     return await update_user(db, user_id, fcm_token=fcm_token)
+
+
+async def count_users_by_role(
+    db: AsyncSession,
+    role: UserRole,
+) -> int:
+    """Count total users with a specific role.
+    
+    Args:
+        db: Database session.
+        role: User role to count.
+        
+    Returns:
+        int: Total count of users with the specified role.
+    """
+    result = await db.execute(
+        select(func.count(User.id)).where(User.role == role)
+    )
+    return result.scalar() or 0

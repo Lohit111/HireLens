@@ -2,9 +2,9 @@
 
 from typing import Any, Optional
 import uuid
-import json
 import logging
 
+from pydantic import BaseModel, Field
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -12,6 +12,29 @@ from services.agent_graphs.questioning import QuestioningGraphRunner
 from services.agent_graphs.scoring import ScoringGraphRunner
 
 logger = logging.getLogger(__name__)
+
+
+class MatchOutput(BaseModel):
+    """Structured match evaluation output from MatcherAgent."""
+
+    match_score: float = Field(
+        description="Match score from 0-100 indicating how well candidate fits job"
+    )
+    matched_skills: list[str] = Field(
+        description="List of skills from candidate resume that match job requirements"
+    )
+    missing_skills: list[str] = Field(
+        description="List of key job skills missing from candidate resume"
+    )
+    recommendation: str = Field(
+        description="Overall recommendation: STRONG_FIT, GOOD_FIT, MODERATE_FIT, or POOR_FIT"
+    )
+    reasoning: str = Field(
+        description="Detailed explanation of match assessment"
+    )
+    should_notify: bool = Field(
+        description="True if match_score >= 70 and candidate should be notified"
+    )
 
 
 class MatcherAgent:
@@ -61,22 +84,26 @@ class MatcherAgent:
                 from services.agent_graphs.llm import get_gemini_chat_model
                 self.llm = get_gemini_chat_model()
 
+            # Create structured LLM with Pydantic output schema
+            structured_llm = self.llm.with_structured_output(MatchOutput)
+
             # Build system prompt for matcher
             system_prompt = """You are an expert recruiter evaluating candidate resume fit for a job position.
 
-Analyze the candidate's resume against the job requirements and provide a structured evaluation.
+Analyze the candidate's resume against the job requirements and provide a comprehensive evaluation:
 
-Return a JSON object with:
-{
-    "match_score": <0-100 float>,
-    "matched_skills": [<list of skills from resume that match job>],
-    "missing_skills": [<list of key job skills missing from resume>],
-    "recommendation": "<STRONG_FIT|GOOD_FIT|MODERATE_FIT|POOR_FIT>",
-    "reasoning": "<explanation of match assessment>",
-    "should_notify": <true if match_score >= 70, false otherwise>
-}
+1. Identify skills from the resume that directly match job requirements (matched_skills)
+2. Identify key job skills missing from the resume (missing_skills)
+3. Calculate match_score: 0-100, considering skill overlap, experience level, and job fit
+4. Provide recommendation based on score:
+   - 80-100: STRONG_FIT
+   - 70-79: GOOD_FIT
+   - 50-69: MODERATE_FIT
+   - 0-49: POOR_FIT
+5. Set should_notify: true if match_score >= 70, false otherwise
+6. Provide clear reasoning for your assessment
 
-Be objective and fair in your assessment. Consider both technical and soft skills."""
+Be objective and fair. Consider both technical and soft skills."""
 
             # Build evaluation prompt
             evaluation_prompt = f"""Please evaluate this candidate for the job position.
@@ -86,15 +113,14 @@ JOB TITLE: {job_title}
 JOB DESCRIPTION:
 {job_description}
 
-JOB REQUIREMENTS (Rubric):
-{json.dumps(job_rubric, indent=2)}
+JOB REQUIREMENTS:
+{self._format_rubric(job_rubric)}
 
 CANDIDATE RESUME:
 {candidate_resume}
 
-Provide your evaluation in JSON format."""
+Provide your structured evaluation."""
 
-            # Get LLM response
             messages = [
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=evaluation_prompt),
@@ -103,56 +129,33 @@ Provide your evaluation in JSON format."""
             print(f"\n[MATCHER] System Prompt:\n{system_prompt}\n")
             print(f"[MATCHER] Evaluation Prompt:\n{evaluation_prompt}\n")
             
-            response = await self.llm.ainvoke(messages)
+            # Use structured output - no manual JSON parsing needed
+            match_output: MatchOutput = await structured_llm.ainvoke(messages)
             
-            # Handle response content - may be string or list (Gemini returns list of content blocks)
-            if isinstance(response.content, list):
-                # Extract text from content blocks
-                text_parts = []
-                for block in response.content:
-                    if isinstance(block, dict):
-                        if "text" in block:
-                            text_parts.append(block["text"])
-                    else:
-                        text_parts.append(str(block))
-                response_text = "".join(text_parts)
-            else:
-                response_text = response.content
-            
-            print(f"[MATCHER] LLM Response (raw):\n{response_text}\n")
+            print(f"[MATCHER] LLM Response (structured):")
+            print(f"  Match Score: {match_output.match_score}")
+            print(f"  Recommendation: {match_output.recommendation}")
+            print(f"  Matched Skills: {match_output.matched_skills}")
+            print(f"  Missing Skills: {match_output.missing_skills}")
+            print(f"  Should Notify: {match_output.should_notify}\n")
 
-            # Parse JSON response
-            try:
-                # Find JSON in response (may be wrapped in markdown code fences)
-                json_start = response_text.find("{")
-                json_end = response_text.rfind("}") + 1
-                if json_start != -1 and json_end > json_start:
-                    json_str = response_text[json_start:json_end]
-                    print(f"[MATCHER] Extracted JSON:\n{json_str}\n")
-                    result = json.loads(json_str)
-                else:
-                    raise ValueError("No JSON found in response")
-            except (json.JSONDecodeError, ValueError) as e:
-                logger.warning(f"Failed to parse LLM JSON response: {e}")
-                print(f"[MATCHER] Parse error: {e}")
-                # Return safe default
-                result = {
-                    "match_score": 50.0,
-                    "matched_skills": [],
-                    "missing_skills": [],
-                    "recommendation": "MODERATE_FIT",
-                    "reasoning": "Could not parse AI response properly",
-                    "should_notify": False,
-                }
-
-            # Add IDs to result
-            result["candidate_id"] = str(candidate_id)
-            result["job_id"] = str(job_id)
+            # Convert to dict and add IDs
+            result = {
+                "candidate_id": str(candidate_id),
+                "job_id": str(job_id),
+                "match_score": match_output.match_score,
+                "matched_skills": match_output.matched_skills,
+                "missing_skills": match_output.missing_skills,
+                "recommendation": match_output.recommendation,
+                "reasoning": match_output.reasoning,
+                "should_notify": match_output.should_notify,
+            }
 
             return result
 
         except Exception as e:
             logger.error(f"Matcher agent error: {e}")
+            print(f"[MATCHER] Error: {e}\n")
             return {
                 "candidate_id": str(candidate_id),
                 "job_id": str(job_id),
@@ -163,6 +166,28 @@ Provide your evaluation in JSON format."""
                 "reasoning": f"Evaluation failed: {str(e)}",
                 "should_notify": False,
             }
+
+    @staticmethod
+    def _format_rubric(rubric: dict) -> str:
+        """Format job rubric for display."""
+        if not rubric:
+            return "No specific rubric provided"
+        
+        lines = []
+        if "required_topics" in rubric:
+            lines.append("Required Topics:")
+            for topic in rubric["required_topics"]:
+                lines.append(f"  - {topic}")
+        
+        if "criteria" in rubric:
+            lines.append("\nEvaluation Criteria:")
+            for criterion in rubric["criteria"]:
+                if isinstance(criterion, dict):
+                    lines.append(f"  - {criterion.get('name', 'Unnamed')}")
+                else:
+                    lines.append(f"  - {criterion}")
+        
+        return "\n".join(lines)
 
 
 class QuestioningAgent:

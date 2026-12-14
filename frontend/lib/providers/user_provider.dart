@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hirelens/models/index.dart';
 import 'package:hirelens/services/network_client.dart';
 
 class UserProvider extends ChangeNotifier {
   final NetworkClient _networkClient;
+  late SharedPreferences _prefs;
 
   User? _currentUser;
   bool _isLoading = false;
   String? _error;
+  static const String _emailKey = 'user_email';
 
   UserProvider({required NetworkClient networkClient})
       : _networkClient = networkClient;
@@ -16,6 +19,33 @@ class UserProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get isLoggedIn => _currentUser != null;
+
+  /// Initialize SharedPreferences
+  Future<void> initPreferences() async {
+    _prefs = await SharedPreferences.getInstance();
+    
+    // Check if user email is stored
+    final storedEmail = _prefs.getString(_emailKey);
+    if (storedEmail != null) {
+      // Auto-login with stored email
+      try {
+        await getUserByEmail(storedEmail);
+      } catch (e) {
+        // If login fails, clear stored email
+        await clearStoredEmail();
+      }
+    }
+  }
+
+  /// Save email to local storage on login
+  Future<void> _saveEmailToStorage(String email) async {
+    await _prefs.setString(_emailKey, email);
+  }
+
+  /// Clear stored email on logout
+  Future<void> clearStoredEmail() async {
+    await _prefs.remove(_emailKey);
+  }
 
   Future<void> registerUser({
     required String name,
@@ -33,6 +63,10 @@ class UserProvider extends ChangeNotifier {
         'role': role,
       });
       _currentUser = User.fromJson(response);
+      
+      // Save email to storage on successful registration
+      await _saveEmailToStorage(email);
+      
       _isLoading = false;
       notifyListeners();
     } catch (e) {
@@ -51,6 +85,10 @@ class UserProvider extends ChangeNotifier {
     try {
       final response = await _networkClient.get('/users/$email');
       _currentUser = User.fromJson(response);
+      
+      // Save email to storage on successful login
+      await _saveEmailToStorage(email);
+      
       _isLoading = false;
       notifyListeners();
     } catch (e) {
@@ -96,9 +134,11 @@ class UserProvider extends ChangeNotifier {
     }
   }
 
-  void logout() {
+  void logout() async {
     _currentUser = null;
     _error = null;
+    // Clear stored email on logout
+    await clearStoredEmail();
     notifyListeners();
   }
 

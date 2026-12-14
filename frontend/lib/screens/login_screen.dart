@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hirelens/providers/index.dart';
 import 'package:hirelens/services/firebase_service.dart';
-import 'home_screen.dart';
-import 'resume_upload_screen.dart';
+import 'package:hirelens/models/user.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -53,27 +52,8 @@ class _LoginScreenState extends State<LoginScreen> {
             await firebaseService.registerTokenWithBackend(userId.toString());
           }
 
-          // For candidates, show resume upload screen
-          if (_selectedRole == 'candidate') {
-            final resumed = await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (context) => ResumeUploadScreen(
-                  userId: userProvider.currentUser!.id,
-                  candidateName: userProvider.currentUser!.name,
-                ),
-              ),
-            );
-            // Continue to home regardless of resume upload result
-            if (mounted) {
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (context) => const HomeScreen()),
-              );
-            }
-          } else {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (context) => const HomeScreen()),
-            );
-          }
+          // Navigate based on role
+          _navigateByRole(userProvider.currentUser!);
         }
       } catch (e) {
         if (mounted) {
@@ -102,9 +82,8 @@ class _LoginScreenState extends State<LoginScreen> {
             await firebaseService.registerTokenWithBackend(userId.toString());
           }
 
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => const HomeScreen()),
-          );
+          // Navigate based on role
+          _navigateByRole(userProvider.currentUser!);
         }
       } catch (e) {
         if (mounted) {
@@ -114,6 +93,14 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       }
     }
+  }
+
+  void _navigateByRole(User user) {
+    // Navigate to home screen based on role
+    Navigator.of(context).pushReplacementNamed(
+      '/home',
+      arguments: {'role': user.role},
+    );
   }
 
   @override

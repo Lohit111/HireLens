@@ -73,8 +73,64 @@ class _MyAppState extends State<MyApp> {
           useMaterial3: true,
         ),
         navigatorKey: navigatorKey,
-        home: const HomeScreen(),
+        home: const AuthChecker(),
+        routes: {
+          '/login': (context) => const LoginScreen(),
+          '/home': (context) => const HomeScreen(),
+        },
       ),
     );
   }
 }
+
+/// Checks if user is logged in on app start
+class AuthChecker extends StatefulWidget {
+  const AuthChecker({super.key});
+
+  @override
+  State<AuthChecker> createState() => _AuthCheckerState();
+}
+
+class _AuthCheckerState extends State<AuthChecker> {
+  @override
+  void initState() {
+    super.initState();
+    _checkAuth();
+  }
+
+  Future<void> _checkAuth() async {
+    final userProvider = context.read<UserProvider>();
+    
+    // Initialize preferences and check for stored user
+    await userProvider.initPreferences();
+    
+    // If user is logged in, navigate to home, otherwise stay at login
+    if (mounted) {
+      if (userProvider.isLoggedIn) {
+        Navigator.of(context).pushReplacementNamed('/home');
+      } else {
+        Navigator.of(context).pushReplacementNamed('/login');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text(
+              'Loading HireLens...',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

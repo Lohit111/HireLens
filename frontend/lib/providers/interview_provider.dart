@@ -183,8 +183,62 @@ class InterviewProvider extends ChangeNotifier {
     }
   }
 
+  Future<int> getCandidateCountForJob(String jobId) async {
+    try {
+      final response = await _networkClient.get(
+        '/interviews/job/$jobId/ranked?limit=1&offset=0',
+      );
+
+      final List<dynamic> interviewList = response as List<dynamic>;
+      return interviewList.length;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return 0;
+    }
+  }
+
+  Future<int> getInterviewCountForEmployer(String employerId) async {
+    try {
+      // Get all jobs for employer first
+      final jobsResponse = await _networkClient.get(
+        '/jobs/employer/$employerId?limit=100&offset=0',
+      );
+
+      final List<dynamic> jobsList = jobsResponse as List<dynamic>;
+      
+      int totalInterviews = 0;
+      
+      // For each job, count ranked interviews
+      for (final jobData in jobsList) {
+        final jobId = jobData['id'];
+        try {
+          final interviewsResponse = await _networkClient.get(
+            '/interviews/job/$jobId/ranked?limit=1&offset=0',
+          );
+          final List<dynamic> interviewsList = interviewsResponse as List<dynamic>;
+          totalInterviews += interviewsList.length;
+        } catch (e) {
+          // Skip if error getting interviews for this job
+          continue;
+        }
+      }
+      
+      return totalInterviews;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return 0;
+    }
+  }
+
   void clearError() {
     _error = null;
     notifyListeners();
+  }
+
+  /// Check if candidate has an interview for a specific job
+  bool hasInterviewForJob(String jobId) {
+    return _candidateInterviews.any((interview) => interview.jobId == jobId);
   }
 }

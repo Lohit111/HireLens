@@ -14,6 +14,7 @@ from models.user import (
     get_user_by_email,
     update_resume,
     update_fcm_token,
+    count_users_by_role,
 )
 from services.storage import get_storage_service
 
@@ -66,6 +67,13 @@ class FCMTokenResponse(BaseModel):
 
     user_id: uuid.UUID
     message: str
+
+
+class UserCountResponse(BaseModel):
+    """User count by role response."""
+
+    role: UserRole
+    count: int
 
 
 @router.post("/register", response_model=UserResponse)
@@ -243,5 +251,26 @@ async def update_user_fcm_token(
     return FCMTokenResponse(
         user_id=user_id,
         message="FCM token updated successfully",
+    )
+
+
+@router.get("/count/role/{role}", response_model=UserCountResponse)
+async def get_user_count_by_role(
+    role: UserRole,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get total count of users with a specific role.
+
+    Args:
+        role: User role to count (candidate or employer).
+        db: Database session.
+
+    Returns:
+        UserCountResponse: Count of users with the specified role.
+    """
+    count = await count_users_by_role(db, role)
+    return UserCountResponse(
+        role=role,
+        count=count,
     )
 
