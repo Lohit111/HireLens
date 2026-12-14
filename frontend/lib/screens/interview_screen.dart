@@ -23,10 +23,13 @@ class _InterviewScreenState extends State<InterviewScreen> {
   @override
   void initState() {
     super.initState();
-    _loadQuestion();
     // Listen to text changes to trigger rebuild
     _answerController.addListener(() {
       setState(() {});
+    });
+    // Schedule question loading after frame is built
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadQuestion();
     });
   }
 
