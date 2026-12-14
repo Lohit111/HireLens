@@ -16,6 +16,7 @@ from models.job import (
     update_job,
     set_job_active_status,
 )
+from services.agents import get_job_draft_agent
 from services.matcher_service import get_matcher_service
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
@@ -46,6 +47,22 @@ class JobUpdate(BaseModel):
     description: Optional[str] = None
     rubric: Optional[JobRubric] = None
     is_active: Optional[bool] = None
+
+
+class JobDraftRequest(BaseModel):
+    """Request to generate an AI job description and evaluation rubric."""
+
+    title: str
+    description: Optional[str] = ""
+    notes: Optional[str] = ""
+
+
+class JobDraftResponse(BaseModel):
+    """AI-generated job description and evaluation rubric."""
+
+    title: str
+    description: str
+    rubric: JobRubric
 
 
 class JobResponse(BaseModel):
@@ -91,6 +108,33 @@ async def run_matcher_in_background(job_id: uuid.UUID):
                   f"Notifications: {result.get('notifications_sent', 0)}\n")
         except Exception as e:
             print(f"[BACKGROUND] Matcher failed: {e}\n")
+
+
+@router.post("/generate-draft", response_model=JobDraftResponse)
+async def generate_job_draft(draft_request: JobDraftRequest):
+    """Generate an AI-drafted job description and evaluation rubric."""
+    if not draft_request.title or not draft_request.title.strip():
+        raise HTTPException(status_code=400, detail="Job title is required")
+
+    try:
+        draft_agent = get_job_draft_agent()
+        draft = await draft_agent.generate_draft(
+            title=draft_request.title,
+            description=draft_request.description or "",
+            notes=draft_request.notes or "",
+        )
+        return JobDraftResponse(
+            title=draft["title"],
+            description=draft["description"],
+            rubric=JobRubric(**draft["rubric"]),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate job draft: {str(e)}",
+        )
 
 
 @router.post("", response_model=JobResponse)

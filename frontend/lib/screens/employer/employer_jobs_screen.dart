@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:hirelens/models/index.dart';
 import 'package:hirelens/providers/index.dart';
+import 'package:hirelens/screens/employer/job_details_screen.dart';
 
 class EmployerJobsScreen extends StatelessWidget {
   final String employerId;
@@ -94,7 +96,7 @@ class EmployerJobsScreen extends StatelessWidget {
     );
   }
 
-  void _showJobDetails(BuildContext context, dynamic job) {
+  void _showJobDetails(BuildContext context, Job job) {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -165,9 +167,13 @@ class EmployerJobsScreen extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: () {
                       Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Edit job: ${job.title}'),
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => JobDetailsScreen(
+                            job: job,
+                            initialEditMode: true,
+                          ),
                         ),
                       );
                     },
@@ -178,17 +184,34 @@ class EmployerJobsScreen extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            job.isActive
-                                ? 'Deactivated: ${job.title}'
-                                : 'Activated: ${job.title}',
-                          ),
-                        ),
-                      );
+                      try {
+                        await context.read<JobProvider>().setJobStatus(
+                              jobId: job.id,
+                              isActive: !job.isActive,
+                            );
+                        if (context.mounted) {
+                          await context
+                              .read<JobProvider>()
+                              .fetchEmployerJobs(employerId);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                job.isActive
+                                    ? 'Deactivated: ${job.title}'
+                                    : 'Activated: ${job.title}',
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Error: $e')),
+                          );
+                        }
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: job.isActive ? Colors.red : Colors.green,
@@ -200,6 +223,23 @@ class EmployerJobsScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => JobDetailsScreen(job: job),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.leaderboard),
+                label: const Text('View Rankings & Compare Candidates'),
+              ),
             ),
           ],
         ),

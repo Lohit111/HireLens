@@ -2,7 +2,10 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 
 class NetworkClient {
-  static const String baseUrl = 'http://localhost:8000/api';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://hirelens-mfgv.onrender.com/api',
+  );
 
   final http.Client _client = http.Client();
 

@@ -74,6 +74,25 @@ class JobProvider extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, dynamic>> generateJobDraft({
+    required String title,
+    String description = '',
+    String notes = '',
+  }) async {
+    try {
+      final response = await _networkClient.post('/jobs/generate-draft', {
+        'title': title,
+        'description': description,
+        'notes': notes,
+      });
+      return response;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<Job> createJob({
     required String employerId,
     required String title,
@@ -133,10 +152,20 @@ class JobProvider extends ChangeNotifier {
       if (isActive != null) updateData['is_active'] = isActive;
 
       final response = await _networkClient.patch('/jobs/$jobId', updateData);
-      
+      final updatedJob = Job.fromJson(response);
+
+      final empIdx = _employerJobs.indexWhere((j) => j.id == jobId);
+      if (empIdx != -1) {
+        _employerJobs[empIdx] = updatedJob;
+      }
+      final jobIdx = _jobs.indexWhere((j) => j.id == jobId);
+      if (jobIdx != -1) {
+        _jobs[jobIdx] = updatedJob;
+      }
+
       _isLoading = false;
       notifyListeners();
-      return Job.fromJson(response);
+      return updatedJob;
     } catch (e) {
       _error = e.toString();
       _isLoading = false;

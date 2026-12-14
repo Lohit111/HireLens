@@ -159,14 +159,25 @@ class InterviewProvider extends ChangeNotifier {
     String jobId, {
     int limit = 100,
     int offset = 0,
+    String? sortBy,
+    String order = 'desc',
   }) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
+      final queryParams = <String, String>{
+        'limit': '$limit',
+        'offset': '$offset',
+        'order': order,
+      };
+      if (sortBy != null && sortBy.trim().isNotEmpty) {
+        queryParams['sort_by'] = sortBy.trim();
+      }
+      final queryString = Uri(queryParameters: queryParams).query;
       final response = await _networkClient.get(
-        '/interviews/job/$jobId/ranked?limit=$limit&offset=$offset',
+        '/interviews/job/$jobId/ranked?$queryString',
       );
 
       final List<dynamic> interviewList = response as List<dynamic>;

@@ -61,6 +61,8 @@ class InterviewResponse(BaseModel):
 
     id: uuid.UUID
     candidate_id: uuid.UUID
+    candidate_name: Optional[str] = None
+    candidate_email: Optional[str] = None
     job_id: uuid.UUID
     conversation: list
     evaluation: Optional[dict] = None
@@ -456,29 +458,26 @@ async def get_ranked_interviews(
     job_id: uuid.UUID,
     limit: int = 100,
     offset: int = 0,
+    sort_by: Optional[str] = None,
+    order: str = "desc",
     db: AsyncSession = Depends(get_db),
 ):
-    """Get processed interviews for a job, ranked by score (highest first).
-
-    Returns only completed interviews ordered by score descending.
-
-    Args:
-        job_id: Job UUID.
-        limit: Maximum number to return.
-        offset: Number to skip.
-        db: Database session.
-
-    Returns:
-        list[InterviewResponse]: Ranked interviews.
-    """
+    """Get processed interviews for a job, ranked by overall score or a specific rubric criterion."""
     interviews = await get_ranked_interviews_by_job(
-        db, job_id, limit=limit, offset=offset
+        db,
+        job_id,
+        limit=limit,
+        offset=offset,
+        sort_by=sort_by,
+        order=order,
     )
 
     return [
         InterviewResponse(
             id=interview.id,
             candidate_id=interview.candidate_id,
+            candidate_name=interview.candidate.name if interview.candidate else None,
+            candidate_email=interview.candidate.email if interview.candidate else None,
             job_id=interview.job_id,
             conversation=interview.conversation,
             evaluation=interview.evaluation,

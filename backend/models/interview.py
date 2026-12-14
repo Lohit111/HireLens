@@ -16,7 +16,7 @@ from sqlalchemy import (
     asc,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, selectinload
 
 from models.database import Base
 from models.enums import InterviewStatus
@@ -316,40 +316,119 @@ async def update_interview_evaluation(
     return interview
 
 
+def extract_criterion_score(interview: Interview, criterion_name: str) -> Optional[float]:
+    """Extract a specific rubric criterion score (case-insensitive) from an interview."""
+    if not interview.evaluation or not isinstance(interview.evaluation, dict):
+        return None
+    scores = interview.evaluation.get("scores")
+    if not isinstance(scores, dict):
+        return None
+    target = criterion_name.strip().lower()
+    for key, value in scores.items():
+        if str(key).strip().lower() == target and value is not None:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def sort_interviews_by_criterion(
+    interviews: list[Interview],
+    sort_by: Optional[str] = None,
+    order: str = "desc",
+) -> list[Interview]:
+    """Sort processed interviews by overall score, created_at, or a specific rubric criterion."""
+    reverse = (order or "desc").strip().lower() != "asc"
+    sort_key = (sort_by or "overall").strip()
+    normalized = sort_key.lower()
+
+    if normalized in ("", "overall", "overall_score", "weighted_total", "score"):
+        with_score = [i for i in interviews if i.score is not None]
+        without_score = [i for i in interviews if i.score is None]
+        with_score.sort(
+            key=lambda i: (float(i.score or 0.0), -i.created_at.timestamp() if reverse else i.created_at.timestamp()),
+            reverse=reverse,
+        )
+        return with_score + without_score
+
+    if normalized in ("created_at", "date", "recent"):
+        return sorted(
+            interviews,
+            key=lambda i: i.created_at,
+            reverse=reverse,
+        )
+
+    with_criterion = []
+    without_criterion = []
+    for interview in interviews:
+        c_score = extract_criterion_score(interview, sort_key)
+        if c_score is not None:
+            with_criterion.append((interview, c_score))
+        else:
+            without_criterion.append(interview)
+
+    with_criterion.sort(
+        key=lambda pair: (
+            pair[1],
+            float(pair[0].score or 0.0),
+            -pair[0].created_at.timestamp() if reverse else pair[0].created_at.timestamp(),
+        ),
+        reverse=reverse,
+    )
+    without_criterion.sort(
+        key=lambda i: float(i.score or 0.0),
+        reverse=True,
+    )
+    return [pair[0] for pair in with_criterion] + without_criterion
+
+
 async def get_ranked_interviews_by_job(
     db: AsyncSession,
     job_id: uuid.UUID,
     limit: int = 100,
     offset: int = 0,
+    sort_by: Optional[str] = None,
+    order: str = "desc",
 ) -> list[Interview]:
-    """Get processed interviews for a job, ranked by score (highest first).
-    
-    Returns only interviews with status PROCESSED, ordered by score descending,
-    with null scores last. Uses created_at as a deterministic tie-breaker.
-    
-    Args:
-        db: Database session.
-        job_id: UUID of the job.
-        limit: Maximum number of interviews to return.
-        offset: Number of interviews to skip.
-        
-    Returns:
-        list[Interview]: List of processed interviews ranked by score.
+    """Get processed interviews for a job, ranked by overall score or a specific rubric criterion.
+
+    Returns only interviews with status PROCESSED. Supports sorting by overall score
+    (default), created_at, or any rubric criterion name in evaluation['scores'].
     """
+    normalized_sort = (sort_by or "overall").strip().lower()
+    normalized_order = (order or "desc").strip().lower()
+
+    if normalized_sort in ("", "overall", "overall_score", "weighted_total", "score") and normalized_order != "asc":
+        result = await db.execute(
+            select(Interview)
+            .options(selectinload(Interview.candidate))
+            .where(
+                and_(
+                    Interview.job_id == job_id,
+                    Interview.status == InterviewStatus.PROCESSED,
+                )
+            )
+            .order_by(
+                desc(Interview.score.isnot(None)),  # Non-null scores first
+                desc(Interview.score),  # Then by score descending
+                asc(Interview.created_at),  # Deterministic tie-breaker
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+        return result.scalars().all()
+
     result = await db.execute(
         select(Interview)
+        .options(selectinload(Interview.candidate))
         .where(
             and_(
                 Interview.job_id == job_id,
                 Interview.status == InterviewStatus.PROCESSED,
             )
         )
-        .order_by(
-            desc(Interview.score.isnot(None)),  # Non-null scores first
-            desc(Interview.score),  # Then by score descending
-            asc(Interview.created_at),  # Deterministic tie-breaker
-        )
-        .limit(limit)
-        .offset(offset)
     )
-    return result.scalars().all()
+    interviews = list(result.scalars().all())
+    ranked = sort_interviews_by_criterion(interviews, sort_by=sort_by, order=normalized_order)
+    return ranked[offset : offset + limit]
