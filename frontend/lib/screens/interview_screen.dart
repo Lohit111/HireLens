@@ -167,12 +167,6 @@ class _InterviewScreenState extends State<InterviewScreen> {
 
   Future<void> _speakQuestion(String question) async {
     try {
-      if (_flutterTts == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Text-to-speech not available')),
-        );
-        return;
-      }
       setState(() => _isSpeaking = true);
       await _flutterTts.speak(question);
     } catch (e) {

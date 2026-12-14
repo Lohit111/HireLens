@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:hirelens/models/index.dart';
 import 'package:hirelens/providers/index.dart';
 import 'interview_details_screen.dart';
-import 'candidate_profile_screen.dart';
 
 class JobDetailsScreen extends StatefulWidget {
   final String jobId;
@@ -20,7 +19,7 @@ class JobDetailsScreen extends StatefulWidget {
 class _JobDetailsScreenState extends State<JobDetailsScreen> {
   late Job _job;
   List<Interview>? _rankedInterviews;
-  Map<String, User> _candidateCache = {};
+  final Map<String, User> _candidateCache = {};
   bool _isLoading = true;
   String? _error;
 
@@ -127,9 +126,9 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                       ),
                       if (_rankedInterviews == null ||
                           _rankedInterviews!.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: const Center(
+                        const Padding(
+                          padding: EdgeInsets.all(16.0),
+                          child: Center(
                             child: Text(
                                 'No candidates have completed interviews yet'),
                           ),

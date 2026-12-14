@@ -70,9 +70,9 @@ class _CandidateInterviewDetailsScreenState
               ),
             ),
             if (widget.interview.conversation.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: const Center(
+              const Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Center(
                   child: Text('No questions answered yet'),
                 ),
               )

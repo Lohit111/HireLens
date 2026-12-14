@@ -15,7 +15,7 @@ class InterviewDetailsScreen extends StatefulWidget {
 
 class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
   late PageController _pageController;
-  int _currentQuestionIndex = 0;
+  final int _currentQuestionIndex = 0;
 
   @override
   void initState() {
@@ -52,9 +52,9 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
               ),
             ),
             if (widget.interview.conversation.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: const Center(
+              const Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Center(
                   child: Text('No conversation data available'),
                 ),
               )

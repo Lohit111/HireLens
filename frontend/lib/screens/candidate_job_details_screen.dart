@@ -228,7 +228,7 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
                           ],
                         ),
                       );
-                    }).toList(),
+                    }),
                   ],
                 ),
               ),

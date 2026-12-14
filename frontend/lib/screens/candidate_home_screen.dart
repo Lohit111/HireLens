@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hirelens/providers/index.dart';
-import 'package:hirelens/models/index.dart';
 import 'candidate_job_details_screen.dart';
 import 'candidate_interview_details_screen.dart';
 import 'resume_upload_screen.dart';

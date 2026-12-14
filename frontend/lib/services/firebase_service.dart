@@ -1,7 +1,5 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'dart:developer' as developer;
 
 import 'package:hirelens/services/network_client.dart';
 import 'package:hirelens/widgets/notification_overlay.dart';

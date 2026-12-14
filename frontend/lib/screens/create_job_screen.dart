@@ -16,8 +16,8 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
   late TextEditingController _topicsController;
   late TextEditingController _criteriaController;
 
-  List<String> _selectedTopics = [];
-  List<Map<String, dynamic>> _criteria = [
+  final List<String> _selectedTopics = [];
+  final List<Map<String, dynamic>> _criteria = [
     {
       'name': 'Technical Knowledge',
       'max_score': 25,
@@ -298,7 +298,7 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                             ],
                           ),
                         );
-                      }).toList(),
+                      }),
                     ],
                   ),
                 ),
