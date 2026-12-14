@@ -1,0 +1,14 @@
+Phase 0: Mandatory Codebase Fixes & Hardening (Do First)
+These prevent silent runtime failures and establish the data layer every downstream feature reads from.
+
+Fix jobs.py Background DB Session Bug: In create_job_posting, open a fresh async_session_factory() inside run_matcher_in_background instead of passing the request-scoped db session (which closes as soon as the HTTP response returns).
+
+Refactor MatcherAgent to Structured Output: Convert MatcherAgent from raw llm.ainvoke() + string slicing to Pydantic .with_structured_output() (matching QuestioningAgent and ScoringAgent) so match scores and skill arrays never break on malformed JSON.
+
+Create & Persist a matches Table in PostgreSQL: Store {id, candidate_id, job_id, match_score, matched_skills, missing_skills, recommendation, reasoning, created_at} whenever MatcherService runs. Right now these results vanish after sending FCM notifications.
+
+Wire send_interview_notification() on Completion: Call the already-built notification helper inside _score_interview_background once ScoringAgent transitions an interview to PROCESSED.
+
+Gate question.reasoning by User Role: Update interview_screen.dart so candidates cannot read the interviewer's internal reasoning during live job interviews (keep it visible only to employers and in Mock Interviews).
+
+Basic Auth & Secret Hygiene (Minimal): Add simple password/token auth (or Firebase Auth token verification) so users cannot impersonate any email, and move firebase-credentials.json / google-services.json out of git into .env / .gitignore.

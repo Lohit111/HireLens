@@ -1,0 +1,60 @@
+Employer Job & Interview Analytics Summary (Job-Level Funnel):What: A compact header card on JobDetailsScreen showing Total Matched $\rightarrow$ Started Interview $\rightarrow$ Completed $\rightarrow$ Avg Score + Top Skill Gaps Across Applicants.Why before your list: Gives employers immediate visibility into how a rubric performs before you build Custom Ranking, Side-by-Side Comparison, and Talent Pool Rediscovery around that screen.
+
+Question Bank / Rubric Preview & "Test Run" (Dry-Run Q1–Q2 Preview):What: Let an employer preview 2 sample questions QuestioningAgent would ask for their configured rubric & persona before publishing a job.Why before your list: Prevents broken or overly vague rubrics from ruining real candidate interviews once you launch the AI JD/Rubric Builder.
+
+
+________________________________________________________________________________________________________
+
+Sprint 1: Employer Job Creation Suite (Features #10, #9 + Akash's Persona Feature)
+Includes:
+
+#10 AI-Based Job Description Editing: Endpoint POST /api/jobs/generate-draft that expands a short job title/notes into a clean JD, editable in Flutter before publishing.
+
+#9 Custom Evaluation Rubric Builder: Same draft endpoint returns suggested criteria (with weight sliders summing to 100%), required_topics chips, and max_questions—all editable on CreateJobScreen.
+
+Akash's Custom AI Interviewer Personas & Tone: Add a persona field (friendly, rigorous, behavioral) to Job.rubric. Inject persona instructions into QuestioningAgent (assess_and_plan and generate_question) while keeping ScoringAgent objective.
+
+Why first: Every interview and score depends on the quality of Job.rubric. Fixing job creation first makes testing every subsequent feature dramatically faster.
+
+Sprint 2: Employer Evaluation & Rediscovery Suite (Features #3, #12 + Akash's Rediscovery Feature)
+Includes:
+
+#3 Custom Candidate Ranking: Update GET /api/interviews/job/{job_id}/ranked to accept sort/weight query params (e.g., sort by Technical Depth, Communication, Resume Match, or Overall Score).
+
+#12 Side-by-Side Candidate Comparison: Multi-select 2–4 candidates on JobDetailsScreen to render a synchronized comparison matrix of per-criterion scores, strengths, weaknesses, and matches skill overlap.
+
+Akash's Talent Pool Rediscovery ("AI Match Existing Candidates"): Upgrade MatcherService + JobDetailsScreen to join persisted matches with historical processed Interview records across other jobs. Surface a "Past Talent Matches" tab/section showing their new resume match_score alongside their cached prior interview score and evaluation.strengths, with a 1-tap "Invite to Role" FCM push button.
+
+Why second: Zero new LangGraph agents required—this is pure SQL joins + Flutter UI built directly on top of Phase 0's matches table and ScoringAgent's existing JSON output.
+
+Sprint 3: Candidate Practice & Self-Service Loop (Feature #4)
+Includes:
+
+#4 AI Mock Interviews: Add is_mock: bool = False (and optional target_role / focus_topics when job_id is null) to Interview. Reuse QuestioningAgent and ScoringAgent verbatim, exclude mock runs from employer leaderboards, and unlock full post-interview visibility (question.reasoning, per-turn feedback, strengths, weaknesses) for the candidate.
+
+Why third: High standalone value for candidates, ~85% code reuse from existing interview flows, and generates rich diagnostic data (weaknesses) needed for Sprint 5.
+
+Sprint 4: Unified Candidate Profile & External Links (Features #5, #11, #7)
+Includes:
+
+#5 Candidate Profile Building: Expand User (or a candidate_profiles table) with structured JSON for skills, experience, education, projects, and achievements.
+
+#11 AI-Powered Auto Profile Builder: Trigger a structured-output Gemini extraction chain automatically inside POST /api/users/{user_id}/resume whenever a PDF is uploaded, returning pre-filled profile fields for the candidate to review and edit in CandidateProfileScreen.
+
+#7 Custom Candidate Resources: Add github_url, portfolio_url, and target_roles fields to the profile; optionally fetch public GitHub repo names/languages via GitHub's public REST API and feed enriched profile text into resolve_candidate_resume_text().
+
+Why fourth: Building #5, #11, and #7 as one screen and one schema migration avoids modifying User three separate times.
+
+Sprint 5: Candidate Discovery & Growth Loop (Features #1, #6)
+Includes:
+
+#1 AI-Based Job Recommendations (In-App): Surface the persisted matches table from Phase 0 on CandidateHomeScreen as a "Recommended for You (88% Match)" feed sorted by match_score, enriched by Sprint 4's structured profile and GitHub skills. (Skip external job-board web scraping—it adds fragile scrapers and sends candidates off-platform.)
+
+#6 Personalized Resource Recommendations: Add an endpoint POST /api/candidates/{user_id}/study-plan that aggregates missing_skills (from matches) and weaknesses (from real + mock interviews) to generate a focused learning roadmap with concrete topics and practice targets.
+
+Why fifth: Depends on having persisted match data (Phase 0), mock/real interview weaknesses (Sprint 3), and structured candidate profiles (Sprint 4).
+
+Phase 3: Explicitly Defer or Cut
+#2 AI-Powered Cheating Detection (Gaze Tracking): Cut. Cross-platform camera/ML gaze tracking across Flutter Android, Web, and Desktop is heavy, brittle, battery-draining, and prone to false positives when candidates look down to think. If proctoring is ever needed, log simple browser/app focus-loss (AppLifecycleState.paused) events instead.
+
+#8 Interview Reminders: Defer to last (optional). Because HireLens interviews are asynchronous/on-demand rather than scheduled calendar slots, custom snooze schedulers add background cron/notification complexity for low user value.
