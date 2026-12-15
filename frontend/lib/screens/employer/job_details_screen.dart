@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hirelens/providers/index.dart';
 import 'package:hirelens/models/job.dart';
+import 'candidate_rankings.dart';
 
 class JobDetailsScreen extends StatefulWidget {
   final Job job;
@@ -81,9 +82,6 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final jobProvider = context.watch<JobProvider>();
-    final candidateCount = jobProvider.candidateCountByJob[_currentJob.id] ?? 0;
-
     return WillPopScope(
       onWillPop: () async {
         if (_isEditing) {
@@ -300,31 +298,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                     const SizedBox(height: 20),
                   ],
                 ),
-              // Candidates Count
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Interviews for this Job',
-                            style: Theme.of(context).textTheme.labelMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            candidateCount.toString(),
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              CandidateRankings(key: ValueKey(_currentJob.id), job: _currentJob),
               const SizedBox(height: 20),
               // Status Toggle
               if (!_isEditing)

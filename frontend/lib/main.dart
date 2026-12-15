@@ -12,42 +12,24 @@ void main() async {
   // Initialize Firebase
   try {
     await Firebase.initializeApp();
-    print('[APP] Firebase initialized successfully');
+    debugPrint('[APP] Firebase initialized successfully');
   } catch (e) {
-    print('[APP] Firebase initialization error: $e');
+    debugPrint('[APP] Firebase initialization error: $e');
   }
 
   // Initialize Firebase Cloud Messaging
   try {
     await FirebaseService().initialize();
-    print('[APP] Firebase Cloud Messaging initialized');
+    debugPrint('[APP] Firebase Cloud Messaging initialized');
   } catch (e) {
-    print('[APP] FCM initialization error: $e');
+    debugPrint('[APP] FCM initialization error: $e');
   }
 
   runApp(const MyApp());
 }
 
-class MyApp extends StatefulWidget {
+class MyApp extends StatelessWidget {
   const MyApp({super.key});
-
-  @override
-  State<MyApp> createState() => _MyAppState();
-}
-
-class _MyAppState extends State<MyApp> {
-  final navigatorKey = GlobalKey<NavigatorState>();
-
-  @override
-  void initState() {
-    super.initState();
-    // Set app context for Firebase notifications
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && navigatorKey.currentContext != null) {
-        FirebaseService().setAppContext(navigatorKey.currentContext!);
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +57,6 @@ class _MyAppState extends State<MyApp> {
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
           useMaterial3: true,
         ),
-        navigatorKey: navigatorKey,
         home: const AuthChecker(),
         routes: {
           '/login': (context) => const LoginScreen(),

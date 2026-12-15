@@ -155,6 +155,18 @@ class InterviewProvider extends ChangeNotifier {
     }
   }
 
+  Future<List<InterviewResult>> fetchJobResults(
+    String jobId,
+    String employerId,
+  ) async {
+    final response = await _networkClient.get(
+      '/interviews/job/$jobId/results?employer_id=$employerId',
+    );
+    return (response as List)
+        .map((row) => InterviewResult.fromJson(row))
+        .toList();
+  }
+
   Future<void> getRankedInterviews(
     String jobId, {
     int limit = 100,

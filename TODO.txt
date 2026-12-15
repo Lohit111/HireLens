@@ -77,10 +77,7 @@ tts
 
 
 
-candidate ranking
 voluntary information
 tts
 The 3 features added are:
-1. Custom Candidate Ranking — Employers can rank candidates not only by overall AI score, but also by any individual rubric criterion (with ascending/descending order).
 2. Side-by-Side Candidate Comparison — Employers can select 2–4 candidates and compare their overall scores, per-criterion scores, AI summaries, strengths, and areas to improve on one screen.
-3. AI-First Custom Rubric Builder & Job Editing — AI generates the job description and evaluation rubric first; employers can then either skip customization and publish immediately, or edit the job details, criteria, weights, max_questions, and required topics (both during job creation and later when editing an existing job).

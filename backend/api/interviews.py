@@ -7,11 +7,13 @@ import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.database import get_db
 from models.enums import InterviewStatus
 from models.interview import (
+    Interview,
     create_interview,
     get_interview_by_id,
     get_interview_by_candidate_and_job,
@@ -23,8 +25,8 @@ from models.interview import (
     update_interview_evaluation,
     get_ranked_interviews_by_job,
 )
-from models.job import get_job_by_id
-from models.user import get_user_by_id
+from models.job import Job, get_job_by_id
+from models.user import User, get_user_by_id
 from services.agents import get_questioning_agent, get_scoring_agent
 from services.storage import resolve_candidate_resume_text
 
@@ -449,6 +451,46 @@ async def submit_interview(
         status=interview.status.value,
         created_at=interview.created_at.isoformat(),
     )
+
+
+class TranscriptTurn(BaseModel):
+    question: str
+    answer: str | None = None
+    topic: str | None = None
+
+
+class InterviewResult(BaseModel):
+    id: uuid.UUID
+    candidate_id: uuid.UUID
+    candidate_name: str
+    conversation: list[TranscriptTurn]
+    status: InterviewStatus
+    score: float | None
+    scores: dict[str, float] | None
+
+
+@router.get("/job/{job_id}/results")
+async def job_results(
+    job_id: uuid.UUID,
+    employer_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> list[InterviewResult]:
+    """Return scores and candidate-facing Q&A for all attempts on this employer's job."""
+    rows = await db.execute(
+        select(
+            Interview.id,
+            Interview.candidate_id,
+            User.name.label("candidate_name"),
+            Interview.conversation,
+            Interview.status,
+            Interview.score,
+            Interview.evaluation["scores"].label("scores"),
+        )
+        .join(Interview.candidate)
+        .join(Interview.job)
+        .where(Interview.job_id == job_id, Job.employer_id == employer_id)
+    )
+    return [InterviewResult(**row) for row in rows.mappings()]
 
 
 @router.get("/job/{job_id}/ranked", response_model=list[InterviewResponse])

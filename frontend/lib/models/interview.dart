@@ -48,6 +48,35 @@ class Interview {
   bool get isProcessed => status == 'processed';
 }
 
+class InterviewResult {
+  final String id;
+  final List<Map<String, dynamic>> conversation;
+  final String candidateId;
+  final String name;
+  final String status;
+  final double? overall;
+  final Map<String, double> scores;
+
+  InterviewResult.fromJson(Map<String, dynamic> json)
+      : id = json['id'],
+        conversation = List<Map<String, dynamic>>.from(json['conversation'] ?? []),
+        candidateId = json['candidate_id'],
+        name = json['candidate_name'],
+        status = json['status'],
+        overall = (json['score'] as num?)?.toDouble(),
+        scores = {
+          for (final entry in (json['scores'] as Map? ?? {}).entries)
+            if (entry.value is num)
+              entry.key.toString().trim().toLowerCase():
+                  (entry.value as num).toDouble(),
+        };
+
+  double? scoreFor(String criterion) {
+    if (status != 'processed') return null;
+    return criterion.isEmpty ? overall : scores[criterion.toLowerCase()];
+  }
+}
+
 class Question {
   final int questionNumber;
   final String question;
