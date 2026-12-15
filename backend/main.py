@@ -16,7 +16,9 @@ from api.jobs import router as jobs_router
 from api.interviews import router as interviews_router
 from api.matcher import router as matcher_router
 from api.background import router as background_router
-from services.background import background_workers
+from api.autofill import router as autofill_router
+from services.auto_fill_agent.runner import autofill_runtime
+from services.discovery_agent.background import background_workers
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -50,7 +52,7 @@ async def lifespan(app: FastAPI):
         )
 
     try:
-        async with background_workers():
+        async with background_workers(), autofill_runtime(app):
             yield
     finally:
         logger.info("Shutting down HireLens backend...")
@@ -83,6 +85,7 @@ app.include_router(jobs_router)
 app.include_router(interviews_router)
 app.include_router(matcher_router)
 app.include_router(background_router)
+app.include_router(autofill_router)
 
 
 @app.get("/health")

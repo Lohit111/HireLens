@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import ExternalJob, get_db
-from services.background import candidate_id, write_control
+from services.worker_control import candidate_id, write_control
 
 router = APIRouter(prefix="/api/background", tags=["background"])
 

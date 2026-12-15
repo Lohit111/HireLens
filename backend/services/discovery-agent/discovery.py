@@ -8,8 +8,8 @@ import httpx
 from pydantic import BaseModel
 
 from services.agent_graphs.llm import get_gemini_chat_model
-from services.application_links import save_application_link
-from services.job_search import fetch_posting, search_jobs
+from .application_links import save_application_link
+from .job_search import fetch_posting, search_jobs
 
 logger = logging.getLogger(__name__)
 

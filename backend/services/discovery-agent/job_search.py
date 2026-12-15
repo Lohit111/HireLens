@@ -1,4 +1,4 @@
-"""Public Lever boards and optional web search. Never request a model-supplied URL."""
+"""Search public Lever boards without requesting model-supplied URLs."""
 
 import asyncio
 import logging

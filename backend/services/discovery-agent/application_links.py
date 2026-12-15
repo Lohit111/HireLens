@@ -1,4 +1,4 @@
-"""Persistence tool for verified public application URLs."""
+"""Discovery persistence tool for verified public application URLs."""
 
 import logging
 

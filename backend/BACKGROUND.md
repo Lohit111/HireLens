@@ -14,7 +14,7 @@ in place.
 
 ```mermaid
 flowchart TD
-    A[FastAPI startup or discovery request] --> B[Load candidate and résumé]
+    A[Manual request or optional startup search] --> B[Load candidate and résumé]
     B -->|Missing or empty| C[Wait five seconds]
     C --> B
     B -->|Readable| D[Gemini suggests up to three job titles]
@@ -35,7 +35,7 @@ URLs can be written to the database.
 ### 1. Start the worker and load the résumé
 
 [FastAPI startup](main.py) initializes the database and schedules the
-[discovery worker](services/background.py) as an asynchronous task.
+[discovery worker](services/discovery-agent/background.py) as an asynchronous task.
 The server can handle requests while discovery runs. A file lock allows
 one worker at a time among processes sharing the same backend directory.
 Shutdown cancels the task before disposing of the database engine.
@@ -48,7 +48,7 @@ details in that text are included in the Gemini request.
 
 ### 2. Turn the résumé into search terms
 
-The [discovery agent](services/agent_graphs/discovery.py) uses the
+The [discovery agent](services/discovery-agent/discovery.py) uses the
 [shared Gemini factory](services/agent_graphs/llm.py) at temperature zero.
 The first call considers skills, qualifications and experience. It returns
 short job titles in a structured response. For example, a résumé describing
@@ -63,7 +63,7 @@ If there are no usable titles, the run ends without a search.
 
 ### 3. Find and verify postings
 
-The [search tools](services/job_search.py) currently support **Lever-hosted
+The [search tools](services/discovery-agent/job_search.py) currently support **Lever-hosted
 jobs only**. They use two ways to find postings.
 
 | Source | Selection rule |
@@ -91,7 +91,7 @@ does not generate the URLs. The descriptions are used only during the run.
 
 ### 5. Save links and display them
 
-The agent calls [save_application_link(link)](services/application_links.py)
+The agent calls [save_application_link(link)](services/discovery-agent/application_links.py)
 for each selected URL. This tool validates the URL, opens a database
 transaction and inserts the link. PostgreSQL's unique constraint and
 `ON CONFLICT DO NOTHING` prevent duplicates even during concurrent inserts.
@@ -111,7 +111,8 @@ URL strings. [ExternalJobsProvider](../frontend/lib/providers/external_jobs_prov
 fetches that array when the candidate opens the
 [External tab](../frontend/lib/screens/candidate/external_jobs.dart) or taps
 refresh. Refresh reads the database only. Tapping a link opens it in the
-device's default browser or associated app. Autofill stays paused.
+device's default browser or associated app. [Autofill](AUTOFILL.md) starts
+only through a separate endpoint.
 
 ## Run the demo
 
@@ -134,9 +135,10 @@ and the same PDF or inline resume resolver as the interview agents.
 ### When discovery runs
 
 Startup creates only `external_jobs(id UUID PRIMARY KEY, link VARCHAR UNIQUE NOT NULL)`
-for this feature. The worker checks every five seconds for a readable resume.
-Upload the candidate PDF through HireLens if needed. Discovery runs once per
-worker startup, including reloads, then waits for another request. Concurrent
+for this feature. Discovery is manual by default. Restarts and reloads ignore
+previous requests. Set `HIRELENS_DISCOVERY_ON_STARTUP=true` in `.env` to
+enable one automatic search per worker startup. After a search is requested,
+the worker checks every five seconds for a readable resume. Concurrent
 requests can be coalesced. After replacing a resume or a failed search, request
 another run. Check the server logs and query `SELECT link FROM external_jobs`.
 Links are global and unique across all runs.

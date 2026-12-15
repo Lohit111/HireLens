@@ -4,6 +4,7 @@ AI-powered recruitment and interview screening platform.
 
 See [Job discovery](BACKGROUND.md) for worker setup,
 supported sources and test instructions.
+See [Android autofill](AUTOFILL.md) for the screenshot loop and its API.
 
 ## Project Structure
 
