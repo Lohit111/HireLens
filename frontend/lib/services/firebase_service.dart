@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:hirelens/services/network_client.dart';
 
 class FirebaseService {
   static final FirebaseService _instance = FirebaseService._internal();
@@ -11,7 +10,6 @@ class FirebaseService {
   FirebaseService._internal();
 
   final FirebaseMessaging _messaging = FirebaseMessaging.instance;
-  final NetworkClient _client = NetworkClient();
   final _notifications = FlutterLocalNotificationsPlugin();
   static const _channel = AndroidNotificationChannel(
     'hirelens_alerts',
@@ -107,32 +105,6 @@ class FirebaseService {
 
   void _handleNotificationTap(Map<String, dynamic> data) {
     debugPrint('[FIREBASE] Notification opened: ${data['type']}');
-  }
-
-  /// Register FCM token with backend
-  Future<bool> registerTokenWithBackend(String userId) async {
-    try {
-      if (_fcmToken == null) {
-        debugPrint('[FIREBASE] No FCM token available to register');
-        return false;
-      }
-
-      debugPrint(
-          '[FIREBASE] Registering FCM token with backend for user: $userId');
-
-      await _client.post(
-        '/users/$userId/fcm-token',
-        {
-          'fcm_token': _fcmToken!,
-        },
-      );
-
-      debugPrint('[FIREBASE] ✓ FCM token registered successfully');
-      return true;
-    } catch (e) {
-      debugPrint('[FIREBASE] ✗ Error registering token: $e');
-      return false;
-    }
   }
 
   /// Listen to FCM token refresh

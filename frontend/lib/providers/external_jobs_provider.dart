@@ -1,32 +1,9 @@
-import 'package:flutter/foundation.dart';
-import 'package:hirelens/services/network_client.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'network_client_provider.dart';
 
-class ExternalJobsProvider extends ChangeNotifier {
-  ExternalJobsProvider({required NetworkClient networkClient})
-      : _networkClient = networkClient;
-
-  final NetworkClient _networkClient;
-  List<String> _links = const [];
-  bool _loading = false;
-  String? _error;
-
-  List<String> get links => _links;
-  bool get isLoading => _loading;
-  String? get error => _error;
-
-  Future<void> fetchLinks() async {
-    if (_loading) return;
-    _loading = true;
-    _error = null;
-    notifyListeners();
-    try {
-      final response = await _networkClient.get('/background/external-jobs');
-      _links = List<String>.unmodifiable(response as List);
-    } catch (_) {
-      _error = 'Could not load application links.';
-    } finally {
-      _loading = false;
-      notifyListeners();
-    }
-  }
-}
+final externalJobsProvider =
+    FutureProvider.autoDispose<List<String>>((ref) async {
+  final response =
+      await ref.watch(networkClientProvider).get('/background/external-jobs');
+  return List<String>.unmodifiable(response as List);
+}, retry: (_, __) => null);

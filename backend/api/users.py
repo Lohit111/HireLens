@@ -48,6 +48,34 @@ class UserResponse(BaseModel):
         from_attributes = True
 
 
+class AutofillDetails(BaseModel):
+    additional_info: str | None
+
+
+async def autofill_candidate(user_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    user = await get_user_by_id(db, user_id, include_additional_info=True)
+    if not user or user.role != UserRole.CANDIDATE:
+        raise HTTPException(404, "Candidate not found")
+    return user
+
+
+@router.get("/{user_id}/autofill-details")
+async def get_autofill_details(user=Depends(autofill_candidate)) -> AutofillDetails:
+    return AutofillDetails(additional_info=user.additional_info)
+
+
+@router.patch("/{user_id}/autofill-details")
+async def save_autofill_details(
+    details: AutofillDetails,
+    user=Depends(autofill_candidate),
+    db: AsyncSession = Depends(get_db),
+) -> AutofillDetails:
+    value = (details.additional_info or "").strip() or None
+    user.additional_info = value
+    await db.commit()
+    return AutofillDetails(additional_info=value)
+
+
 class ResumeUploadResponse(BaseModel):
     """Resume upload response."""
 

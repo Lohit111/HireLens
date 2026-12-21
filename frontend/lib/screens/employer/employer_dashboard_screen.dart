@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/providers/index.dart';
-import 'package:hirelens/screens/employer/index.dart' as employer_screens;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/job_provider.dart';
+import 'package:hirelens/screens/employer/create_job_screen.dart';
+import 'package:hirelens/screens/employer/job_details_screen.dart';
 
-class EmployerDashboardScreen extends StatefulWidget {
+class EmployerDashboardScreen extends ConsumerStatefulWidget {
   final String employerId;
 
-  const EmployerDashboardScreen({
-    required this.employerId,
-    super.key,
-  });
+  const EmployerDashboardScreen({required this.employerId, super.key});
 
   @override
-  State<EmployerDashboardScreen> createState() => _EmployerDashboardScreenState();
+  ConsumerState<EmployerDashboardScreen> createState() =>
+      _EmployerDashboardScreenState();
 }
 
-class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
+class _EmployerDashboardScreenState
+    extends ConsumerState<EmployerDashboardScreen> {
   @override
   void initState() {
     super.initState();
@@ -26,28 +26,25 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
   }
 
   void _loadInitialData() {
-    final jobProvider = context.read<JobProvider>();
-    
+    final jobData = ref.read(jobProvider.notifier);
+
     // Load candidate counts for all jobs
-    jobProvider.loadCandidateCountsForEmployer(widget.employerId);
-    
+    jobData.loadCandidateCountsForEmployer(widget.employerId);
+
     // Load total candidates count
-    jobProvider.getTotalCandidatesCount();
+    jobData.getTotalCandidatesCount();
   }
 
   @override
   Widget build(BuildContext context) {
-    final jobProvider = context.watch<JobProvider>();
+    final jobData = ref.watch(jobProvider);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Dashboard',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
+          Text('Dashboard', style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 24),
           // Stats Cards (2x2 grid)
           Row(
@@ -56,10 +53,11 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
                 child: _buildStatCard(
                   context,
                   title: 'Active Jobs',
-                  value: jobProvider.employerJobs
-                      .where((j) => j.isActive)
-                      .length
-                      .toString(),
+                  value:
+                      jobData.employerJobs
+                          .where((j) => j.isActive)
+                          .length
+                          .toString(),
                   icon: Icons.work,
                   color: Colors.blue,
                 ),
@@ -69,7 +67,7 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
                 child: _buildStatCard(
                   context,
                   title: 'Total Jobs',
-                  value: jobProvider.employerJobs.length.toString(),
+                  value: jobData.employerJobs.length.toString(),
                   icon: Icons.list,
                   color: Colors.purple,
                 ),
@@ -83,7 +81,7 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
                 child: _buildStatCard(
                   context,
                   title: 'Total Candidates',
-                  value: jobProvider.totalCandidates.toString(),
+                  value: jobData.totalCandidates.toString(),
                   icon: Icons.people,
                   color: Colors.green,
                 ),
@@ -93,7 +91,7 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
                 child: _buildStatCard(
                   context,
                   title: 'Total Interviews',
-                  value: jobProvider.totalInterviews.toString(),
+                  value: jobData.totalInterviews.toString(),
                   icon: Icons.assignment,
                   color: Colors.orange,
                 ),
@@ -109,9 +107,9 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => employer_screens.CreateJobScreen(
-                      employerId: widget.employerId,
-                    ),
+                    builder:
+                        (context) =>
+                            CreateJobScreen(employerId: widget.employerId),
                   ),
                 );
               },
@@ -124,12 +122,9 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
           ),
           const SizedBox(height: 24),
           // Recent Jobs
-          Text(
-            'Recent Jobs',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          Text('Recent Jobs', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          if (jobProvider.employerJobs.isEmpty)
+          if (jobData.employerJobs.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -160,31 +155,33 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
             ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: jobProvider.employerJobs.length > 5
-                  ? 5
-                  : jobProvider.employerJobs.length,
+              itemCount:
+                  jobData.employerJobs.length > 5
+                      ? 5
+                      : jobData.employerJobs.length,
               itemBuilder: (context, index) {
-                final job = jobProvider.employerJobs[index];
-                final interviewCount = jobProvider.candidateCountByJob[job.id] ?? 0;
+                final job = jobData.employerJobs[index];
+                final interviewCount = jobData.candidateCountByJob[job.id] ?? 0;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   elevation: 1,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: Colors.grey.shade200,
-                        width: 1,
-                      ),
+                      border: Border.all(color: Colors.grey.shade200, width: 1),
                     ),
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       title: Text(
                         job.title,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Padding(
                         padding: const EdgeInsets.only(top: 12),
@@ -195,38 +192,53 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
                               job.description,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Colors.grey[600],
-                              ),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: Colors.grey[600]),
                             ),
                             const SizedBox(height: 8),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: Colors.orange.shade100,
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Text(
                                     'Interviews: $interviewCount',
-                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall?.copyWith(
                                       color: Colors.orange.shade700,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: job.isActive ? Colors.green.shade100 : Colors.grey.shade200,
+                                    color:
+                                        job.isActive
+                                            ? Colors.green.shade100
+                                            : Colors.grey.shade200,
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Text(
                                     job.isActive ? 'Active' : 'Inactive',
-                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                      color: job.isActive ? Colors.green.shade700 : Colors.grey.shade700,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall?.copyWith(
+                                      color:
+                                          job.isActive
+                                              ? Colors.green.shade700
+                                              : Colors.grey.shade700,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -240,8 +252,7 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) =>
-                                employer_screens.JobDetailsScreen(job: job),
+                            builder: (context) => JobDetailsScreen(job: job),
                           ),
                         );
                       },
@@ -273,8 +284,8 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              color.withOpacity(0.1),
-              color.withOpacity(0.05),
+              color.withValues(alpha: 0.1),
+              color.withValues(alpha: 0.05),
             ],
           ),
         ),
@@ -285,7 +296,7 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.2),
+                color: color.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(icon, color: color, size: 24),
@@ -293,24 +304,24 @@ class _EmployerDashboardScreenState extends State<EmployerDashboardScreen> {
             const SizedBox(height: 16),
             Text(
               value,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
             Text(
               title,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: Colors.grey[600],
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: Colors.grey[600]),
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 8),
               Text(
                 subtitle,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.grey,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: Colors.grey),
               ),
             ],
           ],

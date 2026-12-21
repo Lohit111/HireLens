@@ -1,26 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/models/index.dart';
-import 'package:hirelens/providers/index.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/interview_provider.dart';
 
-class InterviewScreen extends StatefulWidget {
+class InterviewScreen extends ConsumerStatefulWidget {
   final String interviewId;
 
-  const InterviewScreen({
-    required this.interviewId,
-    super.key,
-  });
+  const InterviewScreen({required this.interviewId, super.key});
 
   @override
-  State<InterviewScreen> createState() => _InterviewScreenState();
+  ConsumerState<InterviewScreen> createState() => _InterviewScreenState();
 }
 
-class _InterviewScreenState extends State<InterviewScreen> {
+class _InterviewScreenState extends ConsumerState<InterviewScreen> {
   late TextEditingController _answerController;
   Map<String, dynamic>? _currentQuestion;
   bool _loadingQuestion = false;
   int _questionNumber = 0;
-  int _totalQuestions = 5;
+  final int _totalQuestions = 5;
   bool _submitted = false;
 
   @override
@@ -42,16 +38,18 @@ class _InterviewScreenState extends State<InterviewScreen> {
     setState(() => _loadingQuestion = true);
 
     try {
-      final interviewProvider = context.read<InterviewProvider>();
-      await interviewProvider.getNextQuestion(widget.interviewId);
+      final interviewData = ref.read(interviewProvider.notifier);
+      await interviewData.getNextQuestion(widget.interviewId);
 
-      if (mounted && interviewProvider.currentQuestion != null) {
+      if (!mounted) return;
+      final question = ref.read(interviewProvider).currentQuestion;
+      if (question != null) {
         setState(() {
           _currentQuestion = {
-            'question_number': interviewProvider.currentQuestion!.questionNumber,
-            'question': interviewProvider.currentQuestion!.question,
-            'topic': interviewProvider.currentQuestion!.topic,
-            'difficulty': interviewProvider.currentQuestion!.difficulty,
+            'question_number': question.questionNumber,
+            'question': question.question,
+            'topic': question.topic,
+            'difficulty': question.difficulty,
           };
           _questionNumber = _currentQuestion!['question_number'] ?? 0;
           _answerController.clear();
@@ -61,14 +59,14 @@ class _InterviewScreenState extends State<InterviewScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _loadingQuestion = false);
-        
+
         // Check if interview is completed
         if (e.toString().contains('Maximum number of questions')) {
           _showCompleteDialog();
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Error loading question: $e')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Error loading question: $e')));
         }
       }
     }
@@ -76,33 +74,33 @@ class _InterviewScreenState extends State<InterviewScreen> {
 
   Future<void> _submitAnswer() async {
     if (_answerController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please provide an answer')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please provide an answer')));
       return;
     }
 
     setState(() => _loadingQuestion = true);
 
     try {
-      final interviewProvider = context.read<InterviewProvider>();
-      await interviewProvider.submitAnswer(
+      final interviewData = ref.read(interviewProvider.notifier);
+      await interviewData.submitAnswer(
         widget.interviewId,
         _answerController.text,
       );
 
       if (mounted) {
         setState(() => _loadingQuestion = false);
-        
+
         // Load next question
         await _loadNextQuestion();
       }
     } catch (e) {
       if (mounted) {
         setState(() => _loadingQuestion = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error submitting answer: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error submitting answer: $e')));
       }
     }
   }
@@ -111,21 +109,22 @@ class _InterviewScreenState extends State<InterviewScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Interview Complete'),
-        content: const Text(
-          'You have answered all questions. Submit your interview to finish.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _submitInterview();
-            },
-            child: const Text('Submit Interview'),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Interview Complete'),
+            content: const Text(
+              'You have answered all questions. Submit your interview to finish.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _submitInterview();
+                },
+                child: const Text('Submit Interview'),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -133,15 +132,15 @@ class _InterviewScreenState extends State<InterviewScreen> {
     setState(() => _loadingQuestion = true);
 
     try {
-      final interviewProvider = context.read<InterviewProvider>();
-      await interviewProvider.submitInterview(widget.interviewId);
+      final interviewData = ref.read(interviewProvider.notifier);
+      await interviewData.submitInterview(widget.interviewId);
 
       if (mounted) {
         setState(() {
           _submitted = true;
           _loadingQuestion = false;
         });
-        
+
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Interview submitted successfully!'),
@@ -174,11 +173,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.check_circle,
-                size: 80,
-                color: Colors.green.shade600,
-              ),
+              Icon(Icons.check_circle, size: 80, color: Colors.green.shade600),
               const SizedBox(height: 16),
               Text(
                 'Interview Submitted',
@@ -199,9 +194,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
     if (_loadingQuestion && _currentQuestion == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Interview')),
-        body: const Center(
-          child: CircularProgressIndicator(),
-        ),
+        body: const Center(child: CircularProgressIndicator()),
       );
     }
 
@@ -212,11 +205,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.error,
-                size: 64,
-                color: Colors.red.shade300,
-              ),
+              Icon(Icons.error, size: 64, color: Colors.red.shade300),
               const SizedBox(height: 16),
               Text(
                 'Error Loading Question',
@@ -234,10 +223,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Interview'),
-        elevation: 0,
-      ),
+      appBar: AppBar(title: const Text('Interview'), elevation: 0),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -313,9 +299,9 @@ class _InterviewScreenState extends State<InterviewScreen> {
             // Question
             Text(
               'Question',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Colors.grey[600],
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(color: Colors.grey[600]),
             ),
             const SizedBox(height: 8),
             Card(
@@ -324,9 +310,9 @@ class _InterviewScreenState extends State<InterviewScreen> {
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   _currentQuestion!['question'] ?? '',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    height: 1.6,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(height: 1.6),
                 ),
               ),
             ),
@@ -335,9 +321,9 @@ class _InterviewScreenState extends State<InterviewScreen> {
             // Answer input
             Text(
               'Your Answer',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Colors.grey[600],
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(color: Colors.grey[600]),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -361,13 +347,14 @@ class _InterviewScreenState extends State<InterviewScreen> {
               width: double.infinity,
               child: ElevatedButton.icon(
                 onPressed: _loadingQuestion ? null : _submitAnswer,
-                icon: _loadingQuestion
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.send),
+                icon:
+                    _loadingQuestion
+                        ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                        : const Icon(Icons.send),
                 label: Text(
                   _loadingQuestion ? 'Submitting...' : 'Submit Answer',
                 ),

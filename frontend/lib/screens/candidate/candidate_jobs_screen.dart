@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/providers/index.dart';
-import 'package:hirelens/screens/candidate/index.dart' as candidate_screens;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/interview_provider.dart';
+import 'package:hirelens/providers/job_provider.dart';
+import 'package:hirelens/providers/user_provider.dart';
+import 'package:hirelens/screens/candidate/candidate_job_details_screen.dart';
 
-class CandidateJobsScreen extends StatefulWidget {
+class CandidateJobsScreen extends ConsumerStatefulWidget {
   const CandidateJobsScreen({super.key});
 
   @override
-  State<CandidateJobsScreen> createState() => _CandidateJobsScreenState();
+  ConsumerState<CandidateJobsScreen> createState() =>
+      _CandidateJobsScreenState();
 }
 
-class _CandidateJobsScreenState extends State<CandidateJobsScreen> {
+class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   @override
   void initState() {
     super.initState();
@@ -20,48 +23,45 @@ class _CandidateJobsScreenState extends State<CandidateJobsScreen> {
   }
 
   Future<void> _loadData() async {
-    final userProvider = context.read<UserProvider>();
-    final user = userProvider.currentUser;
+    final userData = ref.read(userProvider);
+    final user = userData.currentUser;
 
     if (user != null) {
-      final interviewProvider = context.read<InterviewProvider>();
+      final interviewData = ref.read(interviewProvider.notifier);
       // Load candidate interviews to populate the list
-      await interviewProvider.fetchCandidateInterviews(user.id.toString());
+      await interviewData.fetchCandidateInterviews(user.id.toString());
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final jobProvider = context.watch<JobProvider>();
-    final interviewProvider = context.watch<InterviewProvider>();
-    final userProvider = context.watch<UserProvider>();
-    final user = userProvider.currentUser;
+    final jobData = ref.watch(jobProvider);
+    final interviewData = ref.watch(interviewProvider);
+    final userData = ref.watch(userProvider);
+    final user = userData.currentUser;
 
-    if (jobProvider.jobs.isEmpty) {
-      return const Center(
-        child: Text('No jobs available\n\nCheck back soon'),
-      );
+    if (jobData.jobs.isEmpty) {
+      return const Center(child: Text('No jobs available\n\nCheck back soon'));
     }
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
-      itemCount: jobProvider.jobs.length,
+      itemCount: jobData.jobs.length,
       itemBuilder: (context, index) {
-        final job = jobProvider.jobs[index];
+        final job = jobData.jobs[index];
         // Check if candidate has an interview for this job
-        final hasInterview = interviewProvider.hasInterviewForJob(job.id);
+        final hasInterview = interviewData.hasInterviewForJob(job.id);
 
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
           elevation: 1,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: Colors.grey.shade200,
-                width: 1,
-              ),
+              border: Border.all(color: Colors.grey.shade200, width: 1),
             ),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
@@ -70,9 +70,9 @@ class _CandidateJobsScreenState extends State<CandidateJobsScreen> {
               ),
               title: Text(
                 job.title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               subtitle: Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -83,9 +83,9 @@ class _CandidateJobsScreenState extends State<CandidateJobsScreen> {
                       job.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.grey[600],
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
                     ),
                     const SizedBox(height: 8),
                     if (hasInterview)
@@ -109,13 +109,12 @@ class _CandidateJobsScreenState extends State<CandidateJobsScreen> {
                             const SizedBox(width: 6),
                             Text(
                               'Interview Completed',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
-                                    color: Colors.green.shade700,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              style: Theme.of(
+                                context,
+                              ).textTheme.labelSmall?.copyWith(
+                                color: Colors.green.shade700,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),
@@ -141,13 +140,12 @@ class _CandidateJobsScreenState extends State<CandidateJobsScreen> {
                             const SizedBox(width: 6),
                             Text(
                               'Ready to Interview',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
-                                    color: Colors.blue.shade700,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              style: Theme.of(
+                                context,
+                              ).textTheme.labelSmall?.copyWith(
+                                color: Colors.blue.shade700,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),
@@ -160,11 +158,11 @@ class _CandidateJobsScreenState extends State<CandidateJobsScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) =>
-                        candidate_screens.CandidateJobDetailsScreen(
-                      job: job,
-                      candidateId: user!.id.toString(),
-                    ),
+                    builder:
+                        (context) => CandidateJobDetailsScreen(
+                          job: job,
+                          candidateId: user!.id.toString(),
+                        ),
                   ),
                 );
               },

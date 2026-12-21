@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/providers/index.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/user_provider.dart';
 import 'package:hirelens/services/file_picker_service.dart';
+import 'autofill_details_screen.dart';
 
-class CandidateProfileScreen extends StatefulWidget {
+class CandidateProfileScreen extends ConsumerStatefulWidget {
   const CandidateProfileScreen({super.key});
 
   @override
-  State<CandidateProfileScreen> createState() => _CandidateProfileScreenState();
+  ConsumerState<CandidateProfileScreen> createState() =>
+      _CandidateProfileScreenState();
 }
 
-class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
+class _CandidateProfileScreenState
+    extends ConsumerState<CandidateProfileScreen> {
   bool _isUploading = false;
 
   Future<void> _uploadResume() async {
@@ -25,19 +28,21 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
     setState(() => _isUploading = true);
 
     try {
-      final userProvider = context.read<UserProvider>();
-      final userId = userProvider.currentUser?.id;
+      final userData = ref.read(userProvider);
+      final userId = userData.currentUser?.id;
 
       if (userId == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('User not found')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('User not found')));
         }
         return;
       }
 
-      await userProvider.uploadResume(userId.toString(), filePath);
+      await ref
+          .read(userProvider.notifier)
+          .uploadResume(userId.toString(), filePath);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -46,9 +51,9 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error uploading resume: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error uploading resume: $e')));
       }
     } finally {
       if (mounted) {
@@ -59,13 +64,11 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userProvider = context.watch<UserProvider>();
-    final user = userProvider.currentUser;
+    final userData = ref.watch(userProvider);
+    final user = userData.currentUser;
 
     if (user == null) {
-      return const Scaffold(
-        body: Center(child: Text('No user data')),
-      );
+      return const Scaffold(body: Center(child: Text('No user data')));
     }
 
     return SingleChildScrollView(
@@ -116,10 +119,7 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
           ),
           const SizedBox(height: 24),
           // Resume Section
-          Text(
-            'Resume',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          Text('Resume', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           Card(
             child: Padding(
@@ -136,7 +136,9 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              user.resume != null ? 'Resume Uploaded' : 'No Resume',
+                              user.resume != null
+                                  ? 'Resume Uploaded'
+                                  : 'No Resume',
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             if (user.resume != null)
@@ -155,18 +157,38 @@ class _CandidateProfileScreenState extends State<CandidateProfileScreen> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: _isUploading ? null : _uploadResume,
-                      icon: _isUploading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.cloud_upload),
-                      label: Text(_isUploading ? 'Uploading...' : 'Upload Resume'),
+                      icon:
+                          _isUploading
+                              ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                              : const Icon(Icons.cloud_upload),
+                      label: Text(
+                        _isUploading ? 'Uploading...' : 'Upload Resume',
+                      ),
                     ),
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.notes),
+              title: const Text('Additional autofill information'),
+              subtitle: const Text('Optional details missing from your resume'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap:
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AutofillDetailsScreen(userId: user.id),
+                    ),
+                  ),
             ),
           ),
         ],

@@ -15,7 +15,8 @@ from services.auto_fill_agent.autofill import Action
 from services.auto_fill_agent.runner import autofill_runtime, poll_chrome
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8 + struct.pack(">II", 1001, 2001)
-PROFILE = {"name": "Alex Smith", "email": "demo@example.com", "resume": "Python"}
+PROFILE = {"name": "Alex Smith", "email": "demo@example.com", "resume": "Python",
+           "additional_info": "Available in July"}
 PACKAGE = "org.browser"
 CHROME = "com.android.chrome"
 
@@ -54,6 +55,7 @@ async def test_screenshot_loop(demo):
     adb.scroll_down.assert_awaited_once_with("phone", 1240, 2772)
     assert adb.dismiss_keyboard.await_count == 4
     autofill.load_candidate.assert_awaited_once()
+    assert autofill.load_candidate.await_args.kwargs["for_autofill"] is True
     for call in demo.await_args_list:
         assert "use the resume" in call.args[0][0].content
         payload = call.args[0][1].content

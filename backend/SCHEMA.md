@@ -11,6 +11,7 @@
   email: String (unique, indexed)
   role: Enum[EMPLOYER, CANDIDATE]
   resume: String | null (storage path)
+  additional_info: Text | null (optional candidate notes for autofill)
   fcm_token: String | null
   created_at: DateTime (UTC)
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class FilePickerService {
@@ -7,11 +8,10 @@ class FilePickerService {
   /// Returns the file path if selected, null if cancelled
   static Future<String?> pickPdfFile() async {
     try {
-      final String? result =
-          await platform.invokeMethod<String>('pickPdfFile');
+      final String? result = await platform.invokeMethod<String>('pickPdfFile');
       return result;
     } on PlatformException catch (e) {
-      print('Error picking file: ${e.message}');
+      debugPrint('Error picking file: ${e.message}');
       return null;
     }
   }
@@ -19,13 +19,12 @@ class FilePickerService {
   /// Get file size in bytes
   static Future<int?> getFileSize(String filePath) async {
     try {
-      final int? result = await platform.invokeMethod<int>(
-        'getFileSize',
-        {'filePath': filePath},
-      );
+      final int? result = await platform.invokeMethod<int>('getFileSize', {
+        'filePath': filePath,
+      });
       return result;
     } on PlatformException catch (e) {
-      print('Error getting file size: ${e.message}');
+      debugPrint('Error getting file size: ${e.message}');
       return null;
     }
   }

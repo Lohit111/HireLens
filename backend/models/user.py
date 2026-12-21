@@ -6,7 +6,7 @@ from typing import Optional
 import uuid
 from sqlalchemy import String, Text, Enum as SQLEnum, Index, select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, undefer
 
 from models.database import Base
 from models.enums import UserRole
@@ -37,6 +37,7 @@ class User(Base):
         nullable=False,
     )
     resume: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    additional_info: Mapped[Optional[str]] = mapped_column(Text, nullable=True, deferred=True)
     fcm_token: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         default=datetime.utcnow,
@@ -103,7 +104,9 @@ async def create_user(
     return user
 
 
-async def get_user_by_id(db: AsyncSession, user_id: uuid.UUID) -> Optional[User]:
+async def get_user_by_id(
+    db: AsyncSession, user_id: uuid.UUID, *, include_additional_info: bool = False
+) -> Optional[User]:
     """Get a user by ID.
     
     Args:
@@ -113,7 +116,10 @@ async def get_user_by_id(db: AsyncSession, user_id: uuid.UUID) -> Optional[User]
     Returns:
         User or None: The user if found.
     """
-    result = await db.execute(select(User).where(User.id == user_id))
+    query = select(User).where(User.id == user_id)
+    if include_additional_info:
+        query = query.options(undefer(User.additional_info))
+    result = await db.execute(query)
     return result.scalars().first()
 
 

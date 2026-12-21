@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:hirelens/models/index.dart';
-import 'package:hirelens/providers/index.dart';
-import 'package:provider/provider.dart';
+import 'package:hirelens/models/interview.dart';
+import 'package:hirelens/models/job.dart';
+import 'package:hirelens/providers/interview_provider.dart';
+import 'package:hirelens/providers/user_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 String _number(double value) =>
     value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
@@ -11,16 +13,16 @@ String _score(InterviewResult result, String criterion, double max) {
   return value == null ? 'Unscored' : '${_number(value)} / ${_number(max)}';
 }
 
-class CandidateRankings extends StatefulWidget {
+class CandidateRankings extends ConsumerStatefulWidget {
   const CandidateRankings({required this.job, super.key});
 
   final Job job;
 
   @override
-  State<CandidateRankings> createState() => _CandidateRankingsState();
+  ConsumerState<CandidateRankings> createState() => _CandidateRankingsState();
 }
 
-class _CandidateRankingsState extends State<CandidateRankings> {
+class _CandidateRankingsState extends ConsumerState<CandidateRankings> {
   late Future<List<InterviewResult>> _results;
   final _maximum = <String, double>{'': 100};
   final _minimum = <String, double>{};
@@ -38,14 +40,14 @@ class _CandidateRankingsState extends State<CandidateRankings> {
   }
 
   Future<List<InterviewResult>> _load() {
-    final employer = context.read<UserProvider>().currentUser;
+    final employer = ref.read(userProvider).currentUser;
     if (employer == null ||
         employer.role != 'employer' ||
         employer.id != widget.job.employerId) {
       return Future.error('Job owner required');
     }
-    return context
-        .read<InterviewProvider>()
+    return ref
+        .read(interviewProvider.notifier)
         .fetchJobResults(widget.job.id, employer.id);
   }
 
@@ -60,17 +62,22 @@ class _CandidateRankingsState extends State<CandidateRankings> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(children: [
-              Expanded(
-                  child: Text('Candidate rankings',
-                      style: Theme.of(context).textTheme.titleLarge)),
-              IconButton(
-                tooltip: 'Refresh interviews',
-                onPressed:
-                    loading ? null : () => setState(() => _results = _load()),
-                icon: const Icon(Icons.refresh),
-              ),
-            ]),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Candidate rankings',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh interviews',
+                  onPressed:
+                      loading ? null : () => setState(() => _results = _load()),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
             if (loading)
               const LinearProgressIndicator()
             else if (snapshot.hasError)
@@ -90,7 +97,8 @@ class _CandidateRankingsState extends State<CandidateRankings> {
     final unranked = <InterviewResult>[];
     for (final result in results) {
       if (!_minimum.entries.every(
-          (filter) => (result.scoreFor(filter.key) ?? -1) >= filter.value)) {
+        (filter) => (result.scoreFor(filter.key) ?? -1) >= filter.value,
+      )) {
         continue;
       }
       if (result.scoreFor(_sort) == null) {
@@ -120,7 +128,9 @@ class _CandidateRankingsState extends State<CandidateRankings> {
       const SizedBox(height: 12),
       InputDecorator(
         decoration: const InputDecoration(
-            labelText: 'Rank by', border: OutlineInputBorder()),
+          labelText: 'Rank by',
+          border: OutlineInputBorder(),
+        ),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<String>(
             value: _sort,
@@ -129,8 +139,9 @@ class _CandidateRankingsState extends State<CandidateRankings> {
             items: [
               for (final key in _maximum.keys)
                 DropdownMenuItem(
-                    value: key,
-                    child: Text(_label(key), overflow: TextOverflow.ellipsis)),
+                  value: key,
+                  child: Text(_label(key), overflow: TextOverflow.ellipsis),
+                ),
             ],
             onChanged: (value) => setState(() => _sort = value ?? ''),
           ),
@@ -138,9 +149,11 @@ class _CandidateRankingsState extends State<CandidateRankings> {
       ),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
-        title: Text(_minimum.isEmpty
-            ? 'Minimum scores'
-            : 'Minimum scores (${_minimum.length})'),
+        title: Text(
+          _minimum.isEmpty
+              ? 'Minimum scores'
+              : 'Minimum scores (${_minimum.length})',
+        ),
         children: [
           for (final entry in _maximum.entries)
             _threshold(entry.key, entry.value),
@@ -152,13 +165,16 @@ class _CandidateRankingsState extends State<CandidateRankings> {
       ),
       if (ranked.isEmpty && unranked.isEmpty)
         const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('No candidates match these filters.')),
+          padding: EdgeInsets.all(12),
+          child: Text('No candidates match these filters.'),
+        ),
       ...rows,
       if (unranked.isNotEmpty) ...[
         const SizedBox(height: 12),
-        Text('Unranked (${unranked.length})',
-            style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Unranked (${unranked.length})',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         for (final result in unranked) _row(result, null),
       ],
     ];
@@ -166,25 +182,30 @@ class _CandidateRankingsState extends State<CandidateRankings> {
 
   Widget _threshold(String key, double max) {
     final value = _minimum[key] ?? 0;
-    return Column(children: [
-      Row(children: [
-        Expanded(child: Text(_label(key))),
-        Text('${_number(value)} / ${_number(max)}'),
-      ]),
-      Slider(
-        value: value,
-        max: max,
-        divisions: 100,
-        label: _number(value),
-        onChanged: (next) => setState(() {
-          if (next == 0) {
-            _minimum.remove(key);
-          } else {
-            _minimum[key] = double.parse(next.toStringAsFixed(2));
-          }
-        }),
-      ),
-    ]);
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(_label(key))),
+            Text('${_number(value)} / ${_number(max)}'),
+          ],
+        ),
+        Slider(
+          value: value,
+          max: max,
+          divisions: 100,
+          label: _number(value),
+          onChanged:
+              (next) => setState(() {
+                if (next == 0) {
+                  _minimum.remove(key);
+                } else {
+                  _minimum[key] = double.parse(next.toStringAsFixed(2));
+                }
+              }),
+        ),
+      ],
+    );
   }
 
   Widget _row(InterviewResult result, int? rank) {
@@ -196,29 +217,45 @@ class _CandidateRankingsState extends State<CandidateRankings> {
     return Card(
       key: ValueKey(result.id),
       child: ListTile(
-        leading: rank == null
-            ? const Icon(Icons.schedule)
-            : CircleAvatar(child: Text('#$rank')),
+        leading:
+            rank == null
+                ? const Icon(Icons.schedule)
+                : CircleAvatar(child: Text('#$rank')),
         title: Text(result.name),
         subtitle: Text(rank == null ? status : _label(_sort)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (rank != null)
-            Text(_score(result, _sort, _maximum[_sort]!),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-          const Icon(Icons.chevron_right),
-        ]),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => _InterviewReview(
-              result: result, maximum: _maximum, jobTitle: widget.job.title),
-        )),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (rank != null)
+              Text(
+                _score(result, _sort, _maximum[_sort]!),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
+        onTap:
+            () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder:
+                    (_) => _InterviewReview(
+                      result: result,
+                      maximum: _maximum,
+                      jobTitle: widget.job.title,
+                    ),
+              ),
+            ),
       ),
     );
   }
 }
 
 class _InterviewReview extends StatelessWidget {
-  const _InterviewReview(
-      {required this.result, required this.maximum, required this.jobTitle});
+  const _InterviewReview({
+    required this.result,
+    required this.maximum,
+    required this.jobTitle,
+  });
 
   final InterviewResult result;
   final Map<String, double> maximum;
@@ -230,43 +267,57 @@ class _InterviewReview extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Interview review')),
       body: SelectionArea(
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text(result.name, style: theme.headlineSmall),
-          Text(jobTitle, style: theme.bodyLarge),
-          const SizedBox(height: 16),
-          Card(
-              child: Column(children: [
-            for (final entry in maximum.entries)
-              ListTile(
-                dense: true,
-                title: Text(entry.key.isEmpty ? 'Overall score' : entry.key),
-                trailing: Text(_score(result, entry.key, entry.value),
-                    style: theme.titleSmall),
-              ),
-          ])),
-          const SizedBox(height: 20),
-          Text('Interview transcript', style: theme.titleLarge),
-          if (result.conversation.isEmpty)
-            const Text('No questions recorded yet.'),
-          for (final (index, turn) in result.conversation.indexed)
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(result.name, style: theme.headlineSmall),
+            Text(jobTitle, style: theme.bodyLarge),
+            const SizedBox(height: 16),
             Card(
-                child: Padding(
-              padding: const EdgeInsets.all(16),
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Question ${index + 1}', style: theme.labelLarge),
-                    const SizedBox(height: 4),
-                    Text(turn['question'] ?? '', style: theme.titleMedium),
-                    const Divider(height: 24),
-                    Text('Answer', style: theme.labelLarge),
-                    const SizedBox(height: 4),
-                    Text((turn['answer'] as String?)?.trim().isNotEmpty == true
-                        ? turn['answer']
-                        : 'No answer recorded'),
-                  ]),
-            )),
-        ]),
+                children: [
+                  for (final entry in maximum.entries)
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        entry.key.isEmpty ? 'Overall score' : entry.key,
+                      ),
+                      trailing: Text(
+                        _score(result, entry.key, entry.value),
+                        style: theme.titleSmall,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('Interview transcript', style: theme.titleLarge),
+            if (result.conversation.isEmpty)
+              const Text('No questions recorded yet.'),
+            for (final (index, turn) in result.conversation.indexed)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Question ${index + 1}', style: theme.labelLarge),
+                      const SizedBox(height: 4),
+                      Text(turn['question'] ?? '', style: theme.titleMedium),
+                      const Divider(height: 24),
+                      Text('Answer', style: theme.labelLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        (turn['answer'] as String?)?.trim().isNotEmpty == true
+                            ? turn['answer']
+                            : 'No answer recorded',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

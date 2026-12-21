@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/models/index.dart';
-import 'package:hirelens/providers/index.dart';
-import 'package:hirelens/screens/candidate/index.dart' as candidate_screens;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/models/job.dart';
+import 'package:hirelens/providers/interview_provider.dart';
+import 'package:hirelens/providers/user_provider.dart';
+import 'package:hirelens/screens/candidate/interview_screen.dart';
 
-class CandidateJobDetailsScreen extends StatefulWidget {
+class CandidateJobDetailsScreen extends ConsumerStatefulWidget {
   final Job job;
   final String candidateId;
 
@@ -15,40 +16,15 @@ class CandidateJobDetailsScreen extends StatefulWidget {
   });
 
   @override
-  State<CandidateJobDetailsScreen> createState() =>
+  ConsumerState<CandidateJobDetailsScreen> createState() =>
       _CandidateJobDetailsScreenState();
 }
 
-class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
-  Interview? _existingInterview;
-  bool _loadingInterview = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadExistingInterview();
-  }
-
-  Future<void> _loadExistingInterview() async {
-    final interviewProvider = context.read<InterviewProvider>();
-    // Check if interview already exists in the loaded interviews list
-    final hasInterview = interviewProvider.hasInterviewForJob(widget.job.id);
-    setState(() {
-      _existingInterview = hasInterview ? Interview(
-        id: 'completed',
-        candidateId: widget.candidateId,
-        jobId: widget.job.id,
-        conversation: [],
-        status: 'completed',
-        createdAt: DateTime.now(),
-      ) : null;
-      _loadingInterview = false;
-    });
-  }
-
+class _CandidateJobDetailsScreenState
+    extends ConsumerState<CandidateJobDetailsScreen> {
   Future<void> _startInterview() async {
-    final userProvider = context.read<UserProvider>();
-    final user = userProvider.currentUser;
+    final userData = ref.read(userProvider);
+    final user = userData.currentUser;
 
     if (user?.resume == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -61,27 +37,28 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
     }
 
     try {
-      final interviewProvider = context.read<InterviewProvider>();
-      await interviewProvider.startInterview(
+      final interviewData = ref.read(interviewProvider.notifier);
+      await interviewData.startInterview(
         candidateId: widget.candidateId,
         jobId: widget.job.id,
       );
 
       if (mounted) {
         // Navigate to interview screen
-        final interviewId = interviewProvider.currentInterview?.id;
+        final interviewId = ref.read(interviewProvider).currentInterview?.id;
         if (interviewId != null) {
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (context) => candidate_screens.InterviewScreen(
-                interviewId: interviewId.toString(),
-              ),
+              builder:
+                  (context) =>
+                      InterviewScreen(interviewId: interviewId.toString()),
             ),
           );
         }
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error starting interview: $e'),
@@ -93,14 +70,13 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final interviews = ref.watch(interviewProvider);
+    final hasInterview = interviews.hasInterviewForJob(widget.job.id);
     final job = widget.job;
     final rubric = job.rubric as Map<String, dynamic>? ?? {};
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Job Details'),
-        elevation: 0,
-      ),
+      appBar: AppBar(title: const Text('Job Details'), elevation: 0),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -109,27 +85,27 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
             // Job Title
             Text(
               job.title,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            
+
             // Job ID
             Text(
               'Job ID: ${job.id.toString().substring(0, 8)}...',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Colors.grey[600],
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: Colors.grey[600]),
             ),
             const SizedBox(height: 24),
 
             // Description Section
             Text(
               'Description',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Text(
@@ -142,9 +118,9 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
             if (rubric.isNotEmpty) ...[
               Text(
                 'Requirements',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
               ..._buildRubricInfo(context, rubric),
@@ -152,15 +128,19 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
             ],
 
             // Interview Status Section
-            _buildInterviewStatusCard(context),
+            _buildInterviewStatusCard(
+              context,
+              hasInterview,
+              interviews.isLoading,
+            ),
             const SizedBox(height: 24),
 
             // Start Interview Button
-            if (_existingInterview == null)
+            if (!hasInterview)
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: _loadingInterview ? null : _startInterview,
+                  onPressed: interviews.isLoading ? null : _startInterview,
                   icon: const Icon(Icons.videocam),
                   label: const Text('Start Interview'),
                   style: ElevatedButton.styleFrom(
@@ -194,7 +174,8 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
     final widgets = <Widget>[];
 
     // Required Topics
-    if (rubric['required_topics'] != null && (rubric['required_topics'] as List).isNotEmpty) {
+    if (rubric['required_topics'] != null &&
+        (rubric['required_topics'] as List).isNotEmpty) {
       widgets.add(
         Card(
           margin: const EdgeInsets.only(bottom: 12),
@@ -218,7 +199,7 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   );
-                }).toList(),
+                }),
               ],
             ),
           ),
@@ -266,7 +247,9 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
                           ),
                           child: Text(
                             '$weight%',
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            style: Theme.of(
+                              context,
+                            ).textTheme.labelSmall?.copyWith(
                               color: Colors.blue.shade700,
                               fontWeight: FontWeight.w600,
                             ),
@@ -275,7 +258,7 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
                       ],
                     ),
                   );
-                }).toList(),
+                }),
               ],
             ),
           ),
@@ -300,7 +283,10 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.orange.shade100,
                     borderRadius: BorderRadius.circular(20),
@@ -323,8 +309,12 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
     return widgets;
   }
 
-  Widget _buildInterviewStatusCard(BuildContext context) {
-    if (_loadingInterview) {
+  Widget _buildInterviewStatusCard(
+    BuildContext context,
+    bool hasInterview,
+    bool loading,
+  ) {
+    if (loading) {
       return Card(
         margin: const EdgeInsets.only(bottom: 16),
         child: Padding(
@@ -339,9 +329,9 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
               const SizedBox(width: 12),
               Text(
                 'Checking interview status...',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey[600],
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
               ),
             ],
           ),
@@ -349,7 +339,7 @@ class _CandidateJobDetailsScreenState extends State<CandidateJobDetailsScreen> {
       );
     }
 
-    if (_existingInterview != null) {
+    if (hasInterview) {
       return Card(
         margin: const EdgeInsets.only(bottom: 16),
         color: Colors.green.shade50,

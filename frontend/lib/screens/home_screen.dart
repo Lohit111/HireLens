@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/providers/index.dart';
-import 'package:hirelens/screens/candidate/index.dart' as candidate_screens;
-import 'package:hirelens/screens/employer/index.dart' as employer_screens;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/interview_provider.dart';
+import 'package:hirelens/providers/job_provider.dart';
+import 'package:hirelens/providers/user_provider.dart';
+import 'package:hirelens/screens/candidate/candidate_interviews_screen.dart';
+import 'package:hirelens/screens/candidate/candidate_jobs_screen.dart';
+import 'package:hirelens/screens/candidate/candidate_profile_screen.dart';
+import 'package:hirelens/screens/candidate/external_jobs.dart';
+import 'package:hirelens/screens/employer/employer_dashboard_screen.dart';
+import 'package:hirelens/screens/employer/employer_profile_screen.dart';
 import 'login_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   final String? role;
 
   const HomeScreen({super.key, this.role});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _selectedTab = 0;
   bool _pushNotificationsEnabled = true;
 
@@ -28,19 +34,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _loadInitialData() {
-    final userProvider = context.read<UserProvider>();
-    final user = userProvider.currentUser;
-    
+    final userData = ref.read(userProvider);
+    final user = userData.currentUser;
+
     if (user != null) {
       final role = user.role;
-      
+
       if (role == 'candidate') {
         // Load candidate data
-        final jobProvider = context.read<JobProvider>();
-        final interviewProvider = context.read<InterviewProvider>();
-        
-        jobProvider.fetchActiveJobs();
-        interviewProvider.fetchCandidateInterviews(user.id.toString());
+        final jobData = ref.read(jobProvider.notifier);
+        final interviewData = ref.read(interviewProvider.notifier);
+
+        jobData.fetchActiveJobs();
+        interviewData.fetchCandidateInterviews(user.id.toString());
       } else {
         // Load employer data - removed employer jobs screen
         // Jobs are accessed from dashboard now
@@ -50,8 +56,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userProvider = context.watch<UserProvider>();
-    final user = userProvider.currentUser;
+    final userData = ref.watch(userProvider);
+    final user = userData.currentUser;
 
     if (user == null) {
       return const LoginScreen();
@@ -59,8 +65,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final role = user.role;
 
-    return WillPopScope(
-      onWillPop: () async => false, // Prevent going back to login
+    return PopScope(
+      canPop: false, // Prevent going back to login
       child: Scaffold(
         appBar: AppBar(
           title: const Text('HireLens'),
@@ -73,43 +79,44 @@ class _HomeScreenState extends State<HomeScreen> {
           currentIndex: _selectedTab,
           onTap: (index) => setState(() => _selectedTab = index),
           type: BottomNavigationBarType.fixed,
-          items: role == 'candidate'
-              ? [
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.person),
-                    label: 'Profile',
-                  ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.work),
-                    label: 'Jobs',
-                  ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.public),
-                    label: 'External',
-                  ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.assignment),
-                    label: 'Interviews',
-                  ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.settings),
-                    label: 'Settings',
-                  ),
-                ]
-              : [
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.person),
-                    label: 'Profile',
-                  ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.dashboard),
-                    label: 'Dashboard',
-                  ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.settings),
-                    label: 'Settings',
-                  ),
-                ],
+          items:
+              role == 'candidate'
+                  ? [
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.person),
+                      label: 'Profile',
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.work),
+                      label: 'Jobs',
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.public),
+                      label: 'External',
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.assignment),
+                      label: 'Interviews',
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.settings),
+                      label: 'Settings',
+                    ),
+                  ]
+                  : [
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.person),
+                      label: 'Profile',
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.dashboard),
+                      label: 'Dashboard',
+                    ),
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.settings),
+                      label: 'Settings',
+                    ),
+                  ],
         ),
       ),
     );
@@ -118,16 +125,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildContent(dynamic user, String role) {
     if (role == 'candidate') {
       return [
-        const candidate_screens.CandidateProfileScreen(),
-        const candidate_screens.CandidateJobsScreen(),
-        const candidate_screens.ExternalJobs(),
-        candidate_screens.CandidateInterviewsScreen(userId: user.id.toString()),
+        const CandidateProfileScreen(),
+        const CandidateJobsScreen(),
+        const ExternalJobs(),
+        CandidateInterviewsScreen(userId: user.id.toString()),
         _buildSettingsTab(),
       ][_selectedTab];
     } else {
       return [
-        const employer_screens.EmployerProfileScreen(),
-        employer_screens.EmployerDashboardScreen(employerId: user.id.toString()),
+        const EmployerProfileScreen(),
+        EmployerDashboardScreen(employerId: user.id.toString()),
         _buildSettingsTab(),
       ][_selectedTab];
     }
@@ -139,15 +146,9 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Settings',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
+          Text('Settings', style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 24),
-          Text(
-            'Notifications',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          Text('Notifications', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Card(
             child: ListTile(
@@ -179,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
             textColor: Colors.red,
             iconColor: Colors.red,
             onTap: () {
-              context.read<UserProvider>().logout();
+              ref.read(userProvider.notifier).logout();
               Navigator.of(context).pushReplacementNamed('/login');
             },
           ),

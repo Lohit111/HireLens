@@ -91,7 +91,7 @@ async def poll_chrome(runner, candidate):
                     automatic.cancel()
             elif prior is not None:
                 logger.info("Switched to Chrome, starting autofill")
-                runner.start(candidate, serial, CHROME, allow_submit=False, max_steps=25)
+                runner.start(candidate, serial, CHROME, allow_submit=False, max_steps=100)
                 automatic = runner.task
         except adb.Stop as exc:
             logger.info("Skipped automatic autofill (%s)", exc)

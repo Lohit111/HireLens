@@ -1,20 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/providers/index.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/job_provider.dart';
+import 'package:hirelens/providers/user_provider.dart';
 
-class EmployerProfileScreen extends StatelessWidget {
+class EmployerProfileScreen extends ConsumerWidget {
   const EmployerProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final userProvider = context.watch<UserProvider>();
-    final jobProvider = context.watch<JobProvider>();
-    final user = userProvider.currentUser;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userData = ref.watch(userProvider);
+    final jobData = ref.watch(jobProvider);
+    final user = userData.currentUser;
 
     if (user == null) {
-      return const Scaffold(
-        body: Center(child: Text('No user data')),
-      );
+      return const Scaffold(body: Center(child: Text('No user data')));
     }
 
     return SingleChildScrollView(
@@ -87,7 +86,7 @@ class EmployerProfileScreen extends StatelessWidget {
                             style: Theme.of(context).textTheme.labelMedium,
                           ),
                           Text(
-                            jobProvider.employerJobs
+                            jobData.employerJobs
                                 .where((j) => j.isActive)
                                 .length
                                 .toString(),
@@ -103,7 +102,7 @@ class EmployerProfileScreen extends StatelessWidget {
                             style: Theme.of(context).textTheme.labelMedium,
                           ),
                           Text(
-                            jobProvider.employerJobs.length.toString(),
+                            jobData.employerJobs.length.toString(),
                             style: Theme.of(context).textTheme.headlineSmall,
                           ),
                         ],

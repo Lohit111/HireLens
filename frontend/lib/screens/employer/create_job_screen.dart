@@ -1,20 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/providers/index.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/job_provider.dart';
 
-class CreateJobScreen extends StatefulWidget {
+class CreateJobScreen extends ConsumerStatefulWidget {
   final String employerId;
 
-  const CreateJobScreen({
-    required this.employerId,
-    super.key,
-  });
+  const CreateJobScreen({required this.employerId, super.key});
 
   @override
-  State<CreateJobScreen> createState() => _CreateJobScreenState();
+  ConsumerState<CreateJobScreen> createState() => _CreateJobScreenState();
 }
 
-class _CreateJobScreenState extends State<CreateJobScreen> {
+class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _topicsController = TextEditingController();
@@ -31,26 +28,10 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
 
   void _resetRubric() {
     _criteria = [
-      {
-        'name': 'Technical Skills',
-        'weight': 0.4,
-        'max_score': 100.0,
-      },
-      {
-        'name': 'Problem Solving',
-        'weight': 0.3,
-        'max_score': 100.0,
-      },
-      {
-        'name': 'Communication',
-        'weight': 0.2,
-        'max_score': 100.0,
-      },
-      {
-        'name': 'Team Collaboration',
-        'weight': 0.1,
-        'max_score': 100.0,
-      },
+      {'name': 'Technical Skills', 'weight': 0.4, 'max_score': 100.0},
+      {'name': 'Problem Solving', 'weight': 0.3, 'max_score': 100.0},
+      {'name': 'Communication', 'weight': 0.2, 'max_score': 100.0},
+      {'name': 'Team Collaboration', 'weight': 0.1, 'max_score': 100.0},
     ];
     _maxQuestions = 5;
   }
@@ -74,16 +55,17 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
     setState(() => _isCreating = true);
 
     try {
-      final jobProvider = context.read<JobProvider>();
+      final jobData = ref.read(jobProvider.notifier);
 
       // Parse required topics
-      List<String> requiredTopics = _topicsController.text.isEmpty
-          ? []
-          : _topicsController.text
-              .split(',')
-              .map((e) => e.trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
+      List<String> requiredTopics =
+          _topicsController.text.isEmpty
+              ? []
+              : _topicsController.text
+                  .split(',')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList();
 
       // Build rubric
       final rubric = {
@@ -92,9 +74,7 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
         'max_questions': _maxQuestions,
       };
 
-      print('[JOB_CREATION] Creating job with rubric: $rubric');
-
-      final newJob = await jobProvider.createJob(
+      await jobData.createJob(
         employerId: widget.employerId,
         title: _titleController.text,
         description: _descriptionController.text,
@@ -103,7 +83,8 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
 
       if (mounted) {
         // Refresh employer jobs
-        await jobProvider.fetchEmployerJobs(widget.employerId);
+        await jobData.fetchEmployerJobs(widget.employerId);
+        if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Job created successfully')),
@@ -113,11 +94,10 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      print('[JOB_CREATION] Error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error creating job: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error creating job: $e')));
       }
     } finally {
       if (mounted) {
@@ -129,9 +109,7 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Create New Job'),
-      ),
+      appBar: AppBar(title: const Text('Create New Job')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -160,7 +138,8 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
               controller: _descriptionController,
               decoration: const InputDecoration(
                 labelText: 'Job Description',
-                hintText: 'Describe the role, responsibilities, and requirements',
+                hintText:
+                    'Describe the role, responsibilities, and requirements',
                 prefixIcon: Icon(Icons.description),
                 border: OutlineInputBorder(),
               ),
@@ -190,9 +169,10 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.remove),
-                          onPressed: _maxQuestions > 1
-                              ? () => setState(() => _maxQuestions--)
-                              : null,
+                          onPressed:
+                              _maxQuestions > 1
+                                  ? () => setState(() => _maxQuestions--)
+                                  : null,
                           constraints: const BoxConstraints(
                             minWidth: 36,
                             minHeight: 36,
@@ -203,10 +183,10 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                           child: TextField(
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
-                            decoration: InputDecoration(
+                            decoration: const InputDecoration(
                               border: OutlineInputBorder(),
                               isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
+                              contentPadding: EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 8,
                               ),
@@ -225,9 +205,10 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.add),
-                          onPressed: _maxQuestions < 20
-                              ? () => setState(() => _maxQuestions++)
-                              : null,
+                          onPressed:
+                              _maxQuestions < 20
+                                  ? () => setState(() => _maxQuestions++)
+                                  : null,
                           constraints: const BoxConstraints(
                             minWidth: 36,
                             minHeight: 36,
@@ -239,9 +220,9 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                     const SizedBox(height: 4),
                     Text(
                       'Range: 1-20 questions',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Colors.grey,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.labelSmall?.copyWith(color: Colors.grey),
                     ),
                   ],
                 ),
@@ -295,7 +276,7 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                   ),
                 ),
               );
-            }).toList(),
+            }),
             const SizedBox(height: 12),
             // ============ OPTIONAL FIELDS ============
             Text(
@@ -334,9 +315,8 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                       const SizedBox(width: 8),
                       Text(
                         'Job Setup',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: Colors.blue.shade700,
-                        ),
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: Colors.blue.shade700),
                       ),
                     ],
                   ),
@@ -360,11 +340,12 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.grey,
                     ),
-                    onPressed: _isCreating
-                        ? null
-                        : () {
-                      Navigator.pop(context);
-                    },
+                    onPressed:
+                        _isCreating
+                            ? null
+                            : () {
+                              Navigator.pop(context);
+                            },
                     child: const Text('Cancel'),
                   ),
                 ),
@@ -372,13 +353,14 @@ class _CreateJobScreenState extends State<CreateJobScreen> {
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: _isCreating ? null : _createJob,
-                    icon: _isCreating
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add),
+                    icon:
+                        _isCreating
+                            ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                            : const Icon(Icons.add),
                     label: Text(_isCreating ? 'Creating...' : 'Create Job'),
                   ),
                 ),

@@ -1,22 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/providers/index.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/job_provider.dart';
 import 'package:hirelens/models/job.dart';
 import 'candidate_rankings.dart';
 
-class JobDetailsScreen extends StatefulWidget {
+class JobDetailsScreen extends ConsumerStatefulWidget {
   final Job job;
 
-  const JobDetailsScreen({
-    required this.job,
-    super.key,
-  });
+  const JobDetailsScreen({required this.job, super.key});
 
   @override
-  State<JobDetailsScreen> createState() => _JobDetailsScreenState();
+  ConsumerState<JobDetailsScreen> createState() => _JobDetailsScreenState();
 }
 
-class _JobDetailsScreenState extends State<JobDetailsScreen> {
+class _JobDetailsScreenState extends ConsumerState<JobDetailsScreen> {
   late Job _currentJob;
   late TextEditingController _titleController;
   late TextEditingController _descriptionController;
@@ -28,7 +25,9 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
     super.initState();
     _currentJob = widget.job;
     _titleController = TextEditingController(text: _currentJob.title);
-    _descriptionController = TextEditingController(text: _currentJob.description);
+    _descriptionController = TextEditingController(
+      text: _currentJob.description,
+    );
   }
 
   @override
@@ -49,29 +48,28 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
     setState(() => _isSaving = true);
 
     try {
-      final jobProvider = context.read<JobProvider>();
-      
-      final updatedJob = await jobProvider.updateJob(
+      final jobData = ref.read(jobProvider.notifier);
+
+      final updatedJob = await jobData.updateJob(
         jobId: _currentJob.id,
         title: _titleController.text,
         description: _descriptionController.text,
       );
 
+      if (!mounted) return;
       setState(() {
         _currentJob = updatedJob;
         _isEditing = false;
       });
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Job updated successfully')),
-        );
-      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Job updated successfully')));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error updating job: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error updating job: $e')));
       }
     } finally {
       if (mounted) {
@@ -82,29 +80,31 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async {
-        if (_isEditing) {
-          return await showDialog(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Discard changes?'),
-                  content: const Text('You have unsaved changes.'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Keep editing'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Discard'),
-                    ),
-                  ],
-                ),
-              ) ??
-              false;
+    return PopScope(
+      canPop: !_isEditing,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop || !_isEditing) return;
+        final discard = await showDialog<bool>(
+          context: context,
+          builder:
+              (context) => AlertDialog(
+                title: const Text('Discard changes?'),
+                content: const Text('You have unsaved changes.'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Keep editing'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Discard'),
+                  ),
+                ],
+              ),
+        );
+        if (discard == true && context.mounted) {
+          Navigator.of(context).pop(result);
         }
-        return true;
       },
       child: Scaffold(
         appBar: AppBar(
@@ -118,13 +118,14 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
             else
               TextButton(
                 onPressed: _isSaving ? null : _saveChanges,
-                child: _isSaving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save'),
+                child:
+                    _isSaving
+                        ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                        : const Text('Save'),
               ),
           ],
         ),
@@ -162,9 +163,10 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                             label: Text(
                               _currentJob.isActive ? 'Active' : 'Inactive',
                             ),
-                            backgroundColor: _currentJob.isActive
-                                ? Colors.green.shade100
-                                : Colors.grey.shade200,
+                            backgroundColor:
+                                _currentJob.isActive
+                                    ? Colors.green.shade100
+                                    : Colors.grey.shade200,
                           ),
                           Text(
                             'Created: ${_currentJob.createdAt.toString().split(' ')[0]}',
@@ -228,8 +230,9 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
               ),
               const SizedBox(height: 12),
               // Criteria
-              ...((_currentJob.rubric['criteria'] as List<dynamic>?) ?? [])
-                  .map((criterion) {
+              ...((_currentJob.rubric['criteria'] as List<dynamic>?) ?? []).map((
+                criterion,
+              ) {
                 final c = criterion as Map<String, dynamic>;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -271,7 +274,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                     ),
                   ),
                 );
-              }).toList(),
+              }),
               const SizedBox(height: 20),
               // Required Topics
               if ((_currentJob.rubric['required_topics'] as List<dynamic>?)
@@ -287,18 +290,22 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
-                      children: ((_currentJob.rubric['required_topics']
-                              as List<dynamic>?) ??
-                          [])
-                        .map(
-                          (topic) => Chip(label: Text(topic.toString())),
-                        )
-                        .toList(),
+                      children:
+                          ((_currentJob.rubric['required_topics']
+                                      as List<dynamic>?) ??
+                                  [])
+                              .map(
+                                (topic) => Chip(label: Text(topic.toString())),
+                              )
+                              .toList(),
                     ),
                     const SizedBox(height: 20),
                   ],
                 ),
-              CandidateRankings(key: ValueKey(_currentJob.id), job: _currentJob),
+              CandidateRankings(
+                key: ValueKey(_currentJob.id),
+                job: _currentJob,
+              ),
               const SizedBox(height: 20),
               // Status Toggle
               if (!_isEditing)
@@ -306,34 +313,32 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _currentJob.isActive
-                          ? Colors.red
-                          : Colors.green,
+                      backgroundColor:
+                          _currentJob.isActive ? Colors.red : Colors.green,
                     ),
                     onPressed: () async {
                       try {
-                        final jobProvider = context.read<JobProvider>();
-                        final updated = await jobProvider.setJobStatus(
+                        final jobData = ref.read(jobProvider.notifier);
+                        final updated = await jobData.setJobStatus(
                           jobId: _currentJob.id,
                           isActive: !_currentJob.isActive,
                         );
+                        if (!context.mounted) return;
                         setState(() => _currentJob = updated);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                _currentJob.isActive
-                                    ? 'Job activated'
-                                    : 'Job deactivated',
-                              ),
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              _currentJob.isActive
+                                  ? 'Job activated'
+                                  : 'Job deactivated',
                             ),
-                          );
-                        }
+                          ),
+                        );
                       } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Error: $e')),
-                          );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(
+                            context,
+                          ).showSnackBar(SnackBar(content: Text('Error: $e')));
                         }
                       }
                     },

@@ -1,48 +1,65 @@
-import 'package:flutter/material.dart';
-import 'package:hirelens/models/index.dart';
-import 'package:hirelens/services/network_client.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/models/job.dart';
+import 'network_client_provider.dart';
 
-class JobProvider extends ChangeNotifier {
-  final NetworkClient _networkClient;
+final jobProvider = NotifierProvider<JobNotifier, JobState>(JobNotifier.new);
 
-  List<Job> _jobs = [];
-  List<Job> _employerJobs = [];
-  Map<String, int> _candidateCountByJob = {}; // jobId -> candidate count
-  int _totalCandidates = 0;
-  int _totalInterviews = 0;
-  bool _isLoading = false;
-  String? _error;
+class JobState {
+  const JobState({
+    this.jobs = const [],
+    this.employerJobs = const [],
+    this.candidateCountByJob = const {},
+    this.totalCandidates = 0,
+    this.totalInterviews = 0,
+    this.isLoading = false,
+    this.error,
+  });
+  final List<Job> jobs;
+  final List<Job> employerJobs;
+  final Map<String, int> candidateCountByJob;
+  final int totalCandidates;
+  final int totalInterviews;
+  final bool isLoading;
+  final String? error;
 
-  JobProvider({required NetworkClient networkClient})
-      : _networkClient = networkClient;
+  JobState copyWith({
+    List<Job>? jobs,
+    List<Job>? employerJobs,
+    Map<String, int>? candidateCountByJob,
+    int? totalCandidates,
+    int? totalInterviews,
+    bool? isLoading,
+    String? error,
+  }) =>
+      JobState(
+        jobs: jobs ?? this.jobs,
+        employerJobs: employerJobs ?? this.employerJobs,
+        candidateCountByJob: candidateCountByJob ?? this.candidateCountByJob,
+        totalCandidates: totalCandidates ?? this.totalCandidates,
+        totalInterviews: totalInterviews ?? this.totalInterviews,
+        isLoading: isLoading ?? this.isLoading,
+        error: error,
+      );
+}
 
-  List<Job> get jobs => _jobs;
-  List<Job> get employerJobs => _employerJobs;
-  Map<String, int> get candidateCountByJob => _candidateCountByJob;
-  int get totalCandidates => _totalCandidates;
-  int get totalInterviews => _totalInterviews;
-  bool get isLoading => _isLoading;
-  String? get error => _error;
+class JobNotifier extends Notifier<JobState> {
+  @override
+  JobState build() => const JobState();
 
   Future<void> fetchActiveJobs({int limit = 100, int offset = 0}) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.get(
-        '/jobs?limit=$limit&offset=$offset',
-      );
-      
+      final response = await ref.read(networkClientProvider).get(
+            '/jobs?limit=$limit&offset=$offset',
+          );
+
       final List<dynamic> jobList = response as List<dynamic>;
-      _jobs = jobList.map((job) => Job.fromJson(job)).toList();
-      
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(
+          jobs: jobList.map((job) => Job.fromJson(job)).toList(growable: false),
+          isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
@@ -52,24 +69,20 @@ class JobProvider extends ChangeNotifier {
     int limit = 100,
     int offset = 0,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.get(
-        '/jobs/employer/$employerId?limit=$limit&offset=$offset',
-      );
-      
+      final response = await ref.read(networkClientProvider).get(
+            '/jobs/employer/$employerId?limit=$limit&offset=$offset',
+          );
+
       final List<dynamic> jobList = response as List<dynamic>;
-      _employerJobs = jobList.map((job) => Job.fromJson(job)).toList();
-      
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(
+          employerJobs:
+              jobList.map((job) => Job.fromJson(job)).toList(growable: false),
+          isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
@@ -81,35 +94,30 @@ class JobProvider extends ChangeNotifier {
     required Map<String, dynamic> rubric,
   }) async {
     try {
-      final response = await _networkClient.post('/jobs', {
+      final response = await ref.read(networkClientProvider).post('/jobs', {
         'employer_id': employerId,
         'title': title,
         'description': description,
         'rubric': rubric,
       });
-      
+
       return Job.fromJson(response);
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<Job> getJob(String jobId) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.get('/jobs/$jobId');
-      _isLoading = false;
-      notifyListeners();
+      final response =
+          await ref.read(networkClientProvider).get('/jobs/$jobId');
+      state = state.copyWith(isLoading: false);
       return Job.fromJson(response);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
@@ -121,9 +129,7 @@ class JobProvider extends ChangeNotifier {
     Map<String, dynamic>? rubric,
     bool? isActive,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
       final updateData = <String, dynamic>{};
@@ -132,15 +138,14 @@ class JobProvider extends ChangeNotifier {
       if (rubric != null) updateData['rubric'] = rubric;
       if (isActive != null) updateData['is_active'] = isActive;
 
-      final response = await _networkClient.patch('/jobs/$jobId', updateData);
-      
-      _isLoading = false;
-      notifyListeners();
+      final response = await ref
+          .read(networkClientProvider)
+          .patch('/jobs/$jobId', updateData);
+
+      state = state.copyWith(isLoading: false);
       return Job.fromJson(response);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
@@ -149,23 +154,18 @@ class JobProvider extends ChangeNotifier {
     required String jobId,
     required bool isActive,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.patch(
+      final response = await ref.read(networkClientProvider).patch(
         '/jobs/$jobId/status?is_active=$isActive',
         {}, // Empty body since is_active is a query parameter
       );
-      
-      _isLoading = false;
-      notifyListeners();
+
+      state = state.copyWith(isLoading: false);
       return Job.fromJson(response);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
@@ -175,62 +175,58 @@ class JobProvider extends ChangeNotifier {
     int limit = 100,
     int offset = 0,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
       // Get all employer jobs
       await fetchEmployerJobs(employerId, limit: limit, offset: offset);
-      
+
       // For each job, get interview count
-      _totalInterviews = 0;
-      
-      for (final job in _employerJobs) {
+      final counts = <String, int>{};
+      int total = 0;
+
+      for (final job in state.employerJobs) {
         try {
-          final response = await _networkClient.get(
-            '/interviews/job/${job.id}/ranked?limit=100&offset=0',
-          );
-          
+          final response = await ref.read(networkClientProvider).get(
+                '/interviews/job/${job.id}/ranked?limit=100&offset=0',
+              );
+
           final List<dynamic> interviews = response as List<dynamic>;
           final count = interviews.length;
-          
-          _candidateCountByJob[job.id] = count;
-          _totalInterviews += count;
+
+          counts[job.id] = count;
+          total += count;
         } catch (e) {
-          _candidateCountByJob[job.id] = 0;
+          counts[job.id] = 0;
         }
       }
-      
-      _isLoading = false;
-      notifyListeners();
+
+      state = state.copyWith(
+          candidateCountByJob: Map.unmodifiable(counts),
+          totalInterviews: total,
+          isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<int> getTotalCandidatesCount() async {
     try {
-      final response = await _networkClient.get(
-        '/users/count/role/candidate',
-      );
-      
+      final response = await ref.read(networkClientProvider).get(
+            '/users/count/role/candidate',
+          );
+
       final count = (response as Map<String, dynamic>)['count'] as int;
-      _totalCandidates = count;
-      notifyListeners();
+      state = state.copyWith(totalCandidates: count);
       return count;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       return 0;
     }
   }
 
   void clearError() {
-    _error = null;
-    notifyListeners();
+    state = state.copyWith();
   }
 }

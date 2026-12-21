@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:hirelens/providers/external_jobs_provider.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class ExternalJobs extends StatefulWidget {
+class ExternalJobs extends ConsumerStatefulWidget {
   const ExternalJobs({super.key, this.launch = launchUrl});
 
   final Future<bool> Function(Uri, {required LaunchMode mode}) launch;
 
   @override
-  State<ExternalJobs> createState() => _ExternalJobsState();
+  ConsumerState<ExternalJobs> createState() => _ExternalJobsState();
 }
 
-class _ExternalJobsState extends State<ExternalJobs> {
+class _ExternalJobsState extends ConsumerState<ExternalJobs> {
   Future<void> _openLink(String link) async {
     final uri = Uri.tryParse(link);
     if (uri == null ||
@@ -41,16 +41,9 @@ class _ExternalJobsState extends State<ExternalJobs> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<ExternalJobsProvider>().fetchLinks();
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final provider = context.watch<ExternalJobsProvider>();
+    final provider = ref.watch(externalJobsProvider);
+    final links = provider.value ?? const <String>[];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -65,17 +58,20 @@ class _ExternalJobsState extends State<ExternalJobs> {
             IconButton(
               tooltip: 'Refresh applications',
               icon: const Icon(Icons.refresh),
-              onPressed: provider.isLoading ? null : provider.fetchLinks,
+              onPressed:
+                  provider.isLoading
+                      ? null
+                      : () => ref.invalidate(externalJobsProvider),
             ),
           ],
         ),
         if (provider.isLoading)
           const LinearProgressIndicator()
         else if (provider.error != null)
-          Text(provider.error!)
-        else if (provider.links.isEmpty)
+          const Text('Could not load application links.')
+        else if (links.isEmpty)
           const Text('No external applications yet.'),
-        for (final link in provider.links)
+        for (final link in links)
           ListTile(
             contentPadding: EdgeInsets.zero,
             onTap: () => _openLink(link),

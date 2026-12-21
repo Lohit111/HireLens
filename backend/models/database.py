@@ -114,6 +114,10 @@ async def init_db() -> None:
     
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # create_all leaves existing tables unchanged.
+        await conn.exec_driver_sql(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS additional_info TEXT"
+        )
 
 
 async def dispose_engine() -> None:

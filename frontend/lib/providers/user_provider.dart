@@ -1,31 +1,48 @@
-import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/models/user.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:hirelens/models/index.dart';
-import 'package:hirelens/services/network_client.dart';
+import 'package:hirelens/services/firebase_service.dart';
 
-class UserProvider extends ChangeNotifier {
-  final NetworkClient _networkClient;
-  late SharedPreferences _prefs;
+import 'network_client_provider.dart';
 
-  User? _currentUser;
-  bool _isLoading = false;
-  String? _error;
-  static const String _emailKey = 'user_email';
+final fcmTokenProvider =
+    Provider<String? Function()>((ref) => () => FirebaseService().fcmToken);
+final userProvider =
+    NotifierProvider<UserNotifier, UserState>(UserNotifier.new);
 
-  UserProvider({required NetworkClient networkClient})
-      : _networkClient = networkClient;
+class UserState {
+  const UserState({
+    this.currentUser,
+    this.isLoading = false,
+    this.error,
+  });
+  final User? currentUser;
+  final bool isLoading;
+  final String? error;
+  bool get isLoggedIn => currentUser != null;
+  UserState copyWith({
+    User? currentUser,
+    bool? isLoading,
+    String? error,
+  }) =>
+      UserState(
+        currentUser: currentUser ?? this.currentUser,
+        isLoading: isLoading ?? this.isLoading,
+        error: error,
+      );
+}
 
-  User? get currentUser => _currentUser;
-  bool get isLoading => _isLoading;
-  String? get error => _error;
-  bool get isLoggedIn => _currentUser != null;
+class UserNotifier extends Notifier<UserState> {
+  @override
+  UserState build() => const UserState();
+  static const _emailKey = 'user_email';
+  late final _preferences = SharedPreferences.getInstance();
 
-  /// Initialize SharedPreferences
   Future<void> initPreferences() async {
-    _prefs = await SharedPreferences.getInstance();
-    
+    final prefs = await _preferences;
+
     // Check if user email is stored
-    final storedEmail = _prefs.getString(_emailKey);
+    final storedEmail = prefs.getString(_emailKey);
     if (storedEmail != null) {
       // Auto-login with stored email
       try {
@@ -39,12 +56,12 @@ class UserProvider extends ChangeNotifier {
 
   /// Save email to local storage on login
   Future<void> _saveEmailToStorage(String email) async {
-    await _prefs.setString(_emailKey, email);
+    await (await _preferences).setString(_emailKey, email);
   }
 
   /// Clear stored email on logout
   Future<void> clearStoredEmail() async {
-    await _prefs.remove(_emailKey);
+    await (await _preferences).remove(_emailKey);
   }
 
   Future<void> registerUser({
@@ -52,98 +69,107 @@ class UserProvider extends ChangeNotifier {
     required String email,
     required String role,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.post('/users/register', {
+      final response =
+          await ref.read(networkClientProvider).post('/users/register', {
         'name': name,
         'email': email,
         'role': role,
       });
-      _currentUser = User.fromJson(response);
-      
-      // Save email to storage on successful registration
+      final user = User.fromJson(response);
       await _saveEmailToStorage(email);
-      
-      _isLoading = false;
-      notifyListeners();
+      await _registerToken(user.id);
+      state = UserState(currentUser: user);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<void> getUserByEmail(String email) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.get('/users/$email');
-      _currentUser = User.fromJson(response);
-      
-      // Save email to storage on successful login
+      final response =
+          await ref.read(networkClientProvider).get('/users/$email');
+      final user = User.fromJson(response);
       await _saveEmailToStorage(email);
-      
-      _isLoading = false;
-      notifyListeners();
+      await _registerToken(user.id);
+      state = UserState(currentUser: user);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
+  }
+
+  Future<String> getAutofillDetails(String userId) async {
+    final response = await ref
+        .read(networkClientProvider)
+        .get('/users/$userId/autofill-details');
+    return response['additional_info'] as String? ?? '';
+  }
+
+  Future<void> saveAutofillDetails(String userId, String text) async {
+    await ref
+        .read(networkClientProvider)
+        .patch('/users/$userId/autofill-details', {
+      'additional_info': text.trim(),
+    });
   }
 
   Future<void> uploadResume(String userId, String filePath) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.uploadFile(
-        '/users/$userId/resume',
-        filePath,
-        'file',
-      );
+      final response = await ref.read(networkClientProvider).uploadFile(
+            '/users/$userId/resume',
+            filePath,
+            'file',
+          );
 
       // Update resume path in current user
-      if (_currentUser != null) {
-        _currentUser = User(
-          id: _currentUser!.id,
-          name: _currentUser!.name,
-          email: _currentUser!.email,
-          role: _currentUser!.role,
+      final user = state.currentUser;
+      if (user != null) {
+        state = state.copyWith(
+            currentUser: User(
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
           resume: response['resume_path'],
-          fcmToken: _currentUser!.fcmToken,
-          createdAt: _currentUser!.createdAt,
-        );
+          fcmToken: user.fcmToken,
+          createdAt: user.createdAt,
+        ));
       }
 
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
-  void logout() async {
-    _currentUser = null;
-    _error = null;
-    // Clear stored email on logout
+  Future<void> _registerToken(String userId) async {
+    try {
+      final token = ref.read(fcmTokenProvider)();
+      if (token != null) {
+        await ref
+            .read(networkClientProvider)
+            .post('/users/$userId/fcm-token', {'fcm_token': token});
+      }
+    } catch (_) {
+      // Push notifications are optional and must not prevent login.
+    }
+  }
+
+  Future<void> logout() async {
+    state = const UserState();
     await clearStoredEmail();
-    notifyListeners();
   }
 
   void clearError() {
-    _error = null;
-    notifyListeners();
+    state = state.copyWith();
   }
 }

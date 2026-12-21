@@ -74,10 +74,6 @@ tts
 
 
 
-
-
-
-voluntary information
 tts
 The 3 features added are:
 2. Side-by-Side Candidate Comparison — Employers can select 2–4 candidates and compare their overall scores, per-criterion scores, AI summaries, strengths, and areas to improve on one screen.

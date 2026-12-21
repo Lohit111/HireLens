@@ -1,39 +1,43 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:hirelens/models/index.dart';
-import 'package:hirelens/providers/index.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/models/interview.dart';
+import 'package:hirelens/models/job.dart';
+import 'package:hirelens/providers/job_provider.dart';
 
-class InterviewDetailsScreen extends StatefulWidget {
+class InterviewDetailsScreen extends ConsumerStatefulWidget {
   final Interview interview;
 
-  const InterviewDetailsScreen({
-    required this.interview,
-    super.key,
-  });
+  const InterviewDetailsScreen({required this.interview, super.key});
 
   @override
-  State<InterviewDetailsScreen> createState() => _InterviewDetailsScreenState();
+  ConsumerState<InterviewDetailsScreen> createState() =>
+      _InterviewDetailsScreenState();
 }
 
-class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
+class _InterviewDetailsScreenState
+    extends ConsumerState<InterviewDetailsScreen> {
   Job? _job;
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadJobDetails();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadJobDetails();
+    });
   }
 
   Future<void> _loadJobDetails() async {
     try {
-      final jobProvider = context.read<JobProvider>();
-      final job = await jobProvider.getJob(widget.interview.jobId);
+      final jobData = ref.read(jobProvider.notifier);
+      final job = await jobData.getJob(widget.interview.jobId);
+      if (!mounted) return;
       setState(() {
         _job = job;
         _loading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _loading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -46,73 +50,71 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Interview Details'),
-        elevation: 0,
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Status Card
-                  _buildStatusCard(),
-                  const SizedBox(height: 24),
-
-                  // Job Details Section
-                  if (_job != null) ...[
-                    Text(
-                      'Job Details',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildJobCard(),
+      appBar: AppBar(title: const Text('Interview Details'), elevation: 0),
+      body:
+          _loading
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Status Card
+                    _buildStatusCard(),
                     const SizedBox(height: 24),
-                  ],
 
-                  // Interview Metadata
-                  Text(
-                    'Interview Information',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _buildInfoCard(),
-                  const SizedBox(height: 24),
+                    // Job Details Section
+                    if (_job != null) ...[
+                      Text(
+                        'Job Details',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildJobCard(),
+                      const SizedBox(height: 24),
+                    ],
 
-                  // Conversation/Questions
-                  if (widget.interview.conversation.isNotEmpty) ...[
+                    // Interview Metadata
                     Text(
-                      'Questions & Answers',
+                      'Interview Information',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _buildConversationCards(),
+                    _buildInfoCard(),
                     const SizedBox(height: 24),
-                  ],
 
-                  // Evaluation/Score
-                  if (widget.interview.evaluation != null ||
-                      widget.interview.score != null) ...[
-                    Text(
-                      'Evaluation Results',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    // Conversation/Questions
+                    if (widget.interview.conversation.isNotEmpty) ...[
+                      Text(
+                        'Questions & Answers',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildEvaluationCard(),
+                      const SizedBox(height: 12),
+                      _buildConversationCards(),
+                      const SizedBox(height: 24),
+                    ],
+
+                    // Evaluation/Score
+                    if (widget.interview.evaluation != null ||
+                        widget.interview.score != null) ...[
+                      Text(
+                        'Evaluation Results',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildEvaluationCard(),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
     );
   }
 
@@ -135,7 +137,9 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isCompleted ? 'Interview Completed' : 'Interview In Progress',
+                    isCompleted
+                        ? 'Interview Completed'
+                        : 'Interview In Progress',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: statusColor.shade700,
@@ -166,16 +170,16 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
           children: [
             Text(
               _job?.title ?? 'Job Title',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Text(
               _job?.description ?? 'No description',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Colors.grey[600],
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
@@ -183,13 +187,15 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
-                children: ((_job!.rubric as Map)['required_topics'] as List?)
+                children:
+                    ((_job!.rubric as Map)['required_topics'] as List?)
                         ?.map<Widget>((topic) {
-                      return Chip(
-                        label: Text(topic.toString()),
-                        visualDensity: VisualDensity.compact,
-                      );
-                    }).toList() ??
+                          return Chip(
+                            label: Text(topic.toString()),
+                            visualDensity: VisualDensity.compact,
+                          );
+                        })
+                        .toList() ??
                     [],
               ),
             ],
@@ -219,10 +225,7 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
               '${widget.interview.conversation.length}',
             ),
             const Divider(height: 16),
-            _buildInfoRow(
-              'Status',
-              widget.interview.status.toUpperCase(),
-            ),
+            _buildInfoRow('Status', widget.interview.status.toUpperCase()),
           ],
         ),
       ),
@@ -235,15 +238,15 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
       children: [
         Text(
           label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: Colors.grey[600],
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: Colors.grey[600]),
         ),
         Text(
           value,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -251,105 +254,94 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
 
   Widget _buildConversationCards() {
     return Column(
-      children: List.generate(
-        widget.interview.conversation.length,
-        (index) {
-          final item = widget.interview.conversation[index];
-          final question = item['question'] ?? '';
-          final answer = item['answer'] ?? '';
-          final topic = item['topic'] ?? '';
+      children: List.generate(widget.interview.conversation.length, (index) {
+        final item = widget.interview.conversation[index];
+        final question = item['question'] ?? '';
+        final answer = item['answer'] ?? '';
+        final topic = item['topic'] ?? '';
 
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              elevation: 1,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Question Number and Topic
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Question ${index + 1}',
-                          style:
-                              Theme.of(context).textTheme.labelMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                        ),
-                        if (topic.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.purple.shade100,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              topic,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
-                                    color: Colors.purple.shade700,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Card(
+            elevation: 1,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Question Number and Topic
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Question ${index + 1}',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      if (topic.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.purple.shade100,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            topic,
+                            style: Theme.of(
+                              context,
+                            ).textTheme.labelSmall?.copyWith(
+                              color: Colors.purple.shade700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Question
-                    Text(
-                      'Question:',
-                      style:
-                          Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: Colors.grey[600],
-                              ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      question,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Answer
-                    Text(
-                      'Your Answer:',
-                      style:
-                          Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: Colors.grey[600],
-                              ),
-                    ),
-                    const SizedBox(height: 4),
-                    if (answer.isNotEmpty)
-                      Text(
-                        answer,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.blue.shade700,
                         ),
-                      )
-                    else
-                      Text(
-                        'No answer provided',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.grey[500],
-                          fontStyle: FontStyle.italic,
-                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Question
+                  Text(
+                    'Question:',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: Colors.grey[600]),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(question, style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 12),
+
+                  // Answer
+                  Text(
+                    'Your Answer:',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: Colors.grey[600]),
+                  ),
+                  const SizedBox(height: 4),
+                  if (answer.isNotEmpty)
+                    Text(
+                      answer,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.blue.shade700,
                       ),
-                  ],
-                ),
+                    )
+                  else
+                    Text(
+                      'No answer provided',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.grey[500],
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                ],
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      }),
     );
   }
 
@@ -480,16 +472,16 @@ class _InterviewDetailsScreenState extends State<InterviewDetailsScreen> {
     return items.isNotEmpty
         ? items
         : [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'No evaluation details available',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey[500],
-                  fontStyle: FontStyle.italic,
-                ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No evaluation details available',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Colors.grey[500],
+                fontStyle: FontStyle.italic,
               ),
             ),
-          ];
+          ),
+        ];
   }
 }

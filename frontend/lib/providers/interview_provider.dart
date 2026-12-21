@@ -1,67 +1,84 @@
-import 'package:flutter/material.dart';
-import 'package:hirelens/models/index.dart';
-import 'package:hirelens/services/network_client.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/models/interview.dart';
+import 'network_client_provider.dart';
 
-class InterviewProvider extends ChangeNotifier {
-  final NetworkClient _networkClient;
+final interviewProvider =
+    NotifierProvider<InterviewNotifier, InterviewState>(InterviewNotifier.new);
 
-  Interview? _currentInterview;
-  List<Interview> _candidateInterviews = [];
-  List<Interview> _rankedInterviews = [];
-  Question? _currentQuestion;
-  bool _isLoading = false;
-  String? _error;
+class InterviewState {
+  const InterviewState({
+    this.currentInterview,
+    this.candidateInterviews = const [],
+    this.rankedInterviews = const [],
+    this.currentQuestion,
+    this.isLoading = false,
+    this.error,
+  });
+  final Interview? currentInterview;
+  final List<Interview> candidateInterviews;
+  final List<Interview> rankedInterviews;
+  final Question? currentQuestion;
+  final bool isLoading;
+  final String? error;
+  bool hasInterviewForJob(String jobId) =>
+      candidateInterviews.any((i) => i.jobId == jobId);
+  InterviewState copyWith({
+    Interview? currentInterview,
+    List<Interview>? candidateInterviews,
+    List<Interview>? rankedInterviews,
+    Question? currentQuestion,
+    bool? isLoading,
+    String? error,
+    bool clearQuestion = false,
+  }) =>
+      InterviewState(
+        currentInterview: currentInterview ?? this.currentInterview,
+        candidateInterviews: candidateInterviews ?? this.candidateInterviews,
+        rankedInterviews: rankedInterviews ?? this.rankedInterviews,
+        currentQuestion:
+            clearQuestion ? null : currentQuestion ?? this.currentQuestion,
+        isLoading: isLoading ?? this.isLoading,
+        error: error,
+      );
+}
 
-  InterviewProvider({required NetworkClient networkClient})
-      : _networkClient = networkClient;
-
-  Interview? get currentInterview => _currentInterview;
-  List<Interview> get candidateInterviews => _candidateInterviews;
-  List<Interview> get rankedInterviews => _rankedInterviews;
-  Question? get currentQuestion => _currentQuestion;
-  bool get isLoading => _isLoading;
-  String? get error => _error;
+class InterviewNotifier extends Notifier<InterviewState> {
+  @override
+  InterviewState build() => const InterviewState();
 
   Future<void> startInterview({
     required String candidateId,
     required String jobId,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.post('/interviews', {
+      final response =
+          await ref.read(networkClientProvider).post('/interviews', {
         'candidate_id': candidateId,
         'job_id': jobId,
       });
 
-      _currentInterview = Interview.fromJson(response);
-      _currentQuestion = null;
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(
+          currentInterview: Interview.fromJson(response),
+          clearQuestion: true,
+          isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<void> getInterview(String interviewId) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.get('/interviews/$interviewId');
-      _currentInterview = Interview.fromJson(response);
-      _isLoading = false;
-      notifyListeners();
+      final response =
+          await ref.read(networkClientProvider).get('/interviews/$interviewId');
+      state = state.copyWith(
+          currentInterview: Interview.fromJson(response), isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
@@ -71,86 +88,69 @@ class InterviewProvider extends ChangeNotifier {
     int limit = 100,
     int offset = 0,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.get(
-        '/interviews?candidate_id=$candidateId&limit=$limit&offset=$offset',
-      );
+      final response = await ref.read(networkClientProvider).get(
+            '/interviews?candidate_id=$candidateId&limit=$limit&offset=$offset',
+          );
 
       final List<dynamic> interviewList = response as List<dynamic>;
-      _candidateInterviews =
-          interviewList.map((i) => Interview.fromJson(i)).toList();
-
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(
+          candidateInterviews: interviewList
+              .map((i) => Interview.fromJson(i))
+              .toList(growable: false),
+          isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<void> getNextQuestion(String interviewId) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response =
-          await _networkClient.post('/interviews/$interviewId/next-question', {});
+      final response = await ref
+          .read(networkClientProvider)
+          .post('/interviews/$interviewId/next-question', {});
 
-      _currentQuestion = Question.fromJson(response);
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(
+          currentQuestion: Question.fromJson(response), isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<void> submitAnswer(String interviewId, String answer) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      await _networkClient.post(
+      await ref.read(networkClientProvider).post(
         '/interviews/$interviewId/answer',
         {'answer': answer},
       );
 
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<void> submitInterview(String interviewId) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response =
-          await _networkClient.post('/interviews/$interviewId/submit', {});
+      final response = await ref
+          .read(networkClientProvider)
+          .post('/interviews/$interviewId/submit', {});
 
-      _currentInterview = Interview.fromJson(response);
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(
+          currentInterview: Interview.fromJson(response), isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
@@ -159,9 +159,9 @@ class InterviewProvider extends ChangeNotifier {
     String jobId,
     String employerId,
   ) async {
-    final response = await _networkClient.get(
-      '/interviews/job/$jobId/results?employer_id=$employerId',
-    );
+    final response = await ref.read(networkClientProvider).get(
+          '/interviews/job/$jobId/results?employer_id=$employerId',
+        );
     return (response as List)
         .map((row) => InterviewResult.fromJson(row))
         .toList();
@@ -172,40 +172,35 @@ class InterviewProvider extends ChangeNotifier {
     int limit = 100,
     int offset = 0,
   }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    state = state.copyWith(isLoading: true);
 
     try {
-      final response = await _networkClient.get(
-        '/interviews/job/$jobId/ranked?limit=$limit&offset=$offset',
-      );
+      final response = await ref.read(networkClientProvider).get(
+            '/interviews/job/$jobId/ranked?limit=$limit&offset=$offset',
+          );
 
       final List<dynamic> interviewList = response as List<dynamic>;
-      _rankedInterviews =
-          interviewList.map((i) => Interview.fromJson(i)).toList();
-
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(
+          rankedInterviews: interviewList
+              .map((i) => Interview.fromJson(i))
+              .toList(growable: false),
+          isLoading: false);
     } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       rethrow;
     }
   }
 
   Future<int> getCandidateCountForJob(String jobId) async {
     try {
-      final response = await _networkClient.get(
-        '/interviews/job/$jobId/ranked?limit=1&offset=0',
-      );
+      final response = await ref.read(networkClientProvider).get(
+            '/interviews/job/$jobId/ranked?limit=1&offset=0',
+          );
 
       final List<dynamic> interviewList = response as List<dynamic>;
       return interviewList.length;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       return 0;
     }
   }
@@ -213,44 +208,38 @@ class InterviewProvider extends ChangeNotifier {
   Future<int> getInterviewCountForEmployer(String employerId) async {
     try {
       // Get all jobs for employer first
-      final jobsResponse = await _networkClient.get(
-        '/jobs/employer/$employerId?limit=100&offset=0',
-      );
+      final jobsResponse = await ref.read(networkClientProvider).get(
+            '/jobs/employer/$employerId?limit=100&offset=0',
+          );
 
       final List<dynamic> jobsList = jobsResponse as List<dynamic>;
-      
+
       int totalInterviews = 0;
-      
+
       // For each job, count ranked interviews
       for (final jobData in jobsList) {
         final jobId = jobData['id'];
         try {
-          final interviewsResponse = await _networkClient.get(
-            '/interviews/job/$jobId/ranked?limit=1&offset=0',
-          );
-          final List<dynamic> interviewsList = interviewsResponse as List<dynamic>;
+          final interviewsResponse = await ref.read(networkClientProvider).get(
+                '/interviews/job/$jobId/ranked?limit=1&offset=0',
+              );
+          final List<dynamic> interviewsList =
+              interviewsResponse as List<dynamic>;
           totalInterviews += interviewsList.length;
         } catch (e) {
           // Skip if error getting interviews for this job
           continue;
         }
       }
-      
+
       return totalInterviews;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      state = state.copyWith(error: e.toString(), isLoading: false);
       return 0;
     }
   }
 
   void clearError() {
-    _error = null;
-    notifyListeners();
-  }
-
-  /// Check if candidate has an interview for a specific job
-  bool hasInterviewForJob(String jobId) {
-    return _candidateInterviews.any((interview) => interview.jobId == jobId);
+    state = state.copyWith();
   }
 }
