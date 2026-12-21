@@ -29,7 +29,7 @@ class _InterviewDetailsScreenState
 
   Future<void> _loadJobDetails() async {
     try {
-      final jobData = ref.read(jobProvider.notifier);
+      final jobData = ref.read(jobProvider);
       final job = await jobData.getJob(widget.interview.jobId);
       if (!mounted) return;
       setState(() {

@@ -40,51 +40,64 @@ class _ExternalJobsState extends ConsumerState<ExternalJobs> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  late Future<List<String>> _links =
+      ref.read(externalJobsProvider).fetchExternalJobs();
   @override
-  Widget build(BuildContext context) {
-    final provider = ref.watch(externalJobsProvider);
-    final links = provider.value ?? const <String>[];
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'External jobs',
-                style: Theme.of(context).textTheme.titleMedium,
+  Widget build(BuildContext context) => FutureBuilder<List<String>>(
+    future: _links,
+    builder: (context, snapshot) {
+      final loading = snapshot.connectionState != ConnectionState.done;
+      final links = snapshot.data ?? const <String>[];
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Explore',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: 'Refresh applications',
-              icon: const Icon(Icons.refresh),
-              onPressed:
-                  provider.isLoading
-                      ? null
-                      : () => ref.invalidate(externalJobsProvider),
-            ),
-          ],
-        ),
-        if (provider.isLoading)
-          const LinearProgressIndicator()
-        else if (provider.error != null)
-          const Text('Could not load application links.')
-        else if (links.isEmpty)
-          const Text('No external applications yet.'),
-        for (final link in links)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            onTap: () => _openLink(link),
-            trailing: const Icon(Icons.open_in_new, semanticLabel: 'Open link'),
-            title: Text(
-              link,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                decoration: TextDecoration.underline,
+              IconButton(
+                tooltip: 'Refresh applications',
+                icon: const Icon(Icons.refresh),
+                onPressed:
+                    loading
+                        ? null
+                        : () => setState(() {
+                          _links =
+                              ref
+                                  .read(externalJobsProvider)
+                                  .fetchExternalJobs();
+                        }),
               ),
-            ),
+            ],
           ),
-      ],
-    );
-  }
+          if (loading)
+            const LinearProgressIndicator()
+          else if (snapshot.hasError)
+            const Text('Could not load application links.')
+          else if (links.isEmpty)
+            const Text('No external applications yet.'),
+          for (final link in links)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              onTap: () => _openLink(link),
+              trailing: const Icon(
+                Icons.open_in_new,
+                semanticLabel: 'Open link',
+              ),
+              title: Text(
+                link,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }

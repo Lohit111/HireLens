@@ -117,9 +117,6 @@ async def send_fcm_notification(
     except messaging.UnregisteredError:
         logger.warning(f"[FCM] FCM token is unregistered: {fcm_token}")
         return False
-    except messaging.InvalidArgumentError as e:
-        logger.error(f"[FCM] Invalid argument when sending notification: {e}")
-        return False
     except Exception as e:
         logger.error(f"[FCM] Failed to send notification: {e}")
         return False

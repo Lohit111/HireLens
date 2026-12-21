@@ -130,7 +130,12 @@ Provide your structured evaluation."""
             print(f"[MATCHER] Evaluation Prompt:\n{evaluation_prompt}\n")
             
             # Use structured output - no manual JSON parsing needed
-            match_output: MatchOutput = await structured_llm.ainvoke(messages)
+            raw_match_output = await structured_llm.ainvoke(messages)
+            match_output = (
+                raw_match_output
+                if isinstance(raw_match_output, MatchOutput)
+                else MatchOutput.model_validate(raw_match_output)
+            )
             
             print(f"[MATCHER] LLM Response (structured):")
             print(f"  Match Score: {match_output.match_score}")

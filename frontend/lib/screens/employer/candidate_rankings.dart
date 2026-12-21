@@ -47,7 +47,7 @@ class _CandidateRankingsState extends ConsumerState<CandidateRankings> {
       return Future.error('Job owner required');
     }
     return ref
-        .read(interviewProvider.notifier)
+        .read(interviewProvider)
         .fetchJobResults(widget.job.id, employer.id);
   }
 

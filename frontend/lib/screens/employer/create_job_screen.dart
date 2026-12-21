@@ -17,7 +17,10 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
   final _topicsController = TextEditingController();
 
   late List<Map<String, dynamic>> _criteria;
-  late int _maxQuestions;
+  final _questionCount = TextEditingController(text: '5');
+
+  int get _maxQuestions => int.tryParse(_questionCount.text) ?? 5;
+  set _maxQuestions(int value) => _questionCount.text = value.toString();
   bool _isCreating = false;
 
   @override
@@ -33,7 +36,6 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
       {'name': 'Communication', 'weight': 0.2, 'max_score': 100.0},
       {'name': 'Team Collaboration', 'weight': 0.1, 'max_score': 100.0},
     ];
-    _maxQuestions = 5;
   }
 
   @override
@@ -41,6 +43,7 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
     _titleController.dispose();
     _descriptionController.dispose();
     _topicsController.dispose();
+    _questionCount.dispose();
     super.dispose();
   }
 
@@ -52,10 +55,20 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
       return;
     }
 
+    final count =
+        _questionCount.text.trim().isEmpty
+            ? 5
+            : int.tryParse(_questionCount.text);
+    if (count == null || count < 1 || count > 20) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Enter 1 to 20 questions')));
+      return;
+    }
     setState(() => _isCreating = true);
 
     try {
-      final jobData = ref.read(jobProvider.notifier);
+      final jobData = ref.read(jobProvider);
 
       // Parse required topics
       List<String> requiredTopics =
@@ -71,7 +84,7 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
       final rubric = {
         'criteria': _criteria,
         'required_topics': requiredTopics,
-        'max_questions': _maxQuestions,
+        'max_questions': count,
       };
 
       await jobData.createJob(
@@ -82,16 +95,12 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
       );
 
       if (mounted) {
-        // Refresh employer jobs
-        await jobData.fetchEmployerJobs(widget.employerId);
-        if (!mounted) return;
-
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Job created successfully')),
         );
 
         // Pop back to previous screen
-        Navigator.pop(context);
+        Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
@@ -191,15 +200,8 @@ class _CreateJobScreenState extends ConsumerState<CreateJobScreen> {
                                 vertical: 8,
                               ),
                             ),
-                            onChanged: (value) {
-                              final num = int.tryParse(value);
-                              if (num != null && num > 0 && num <= 20) {
-                                setState(() => _maxQuestions = num);
-                              }
-                            },
-                            controller: TextEditingController(
-                              text: _maxQuestions.toString(),
-                            ),
+                            onChanged: (_) => setState(() {}),
+                            controller: _questionCount,
                             enabled: !_isCreating,
                           ),
                         ),

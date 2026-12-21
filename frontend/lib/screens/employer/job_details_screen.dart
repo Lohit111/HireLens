@@ -48,7 +48,7 @@ class _JobDetailsScreenState extends ConsumerState<JobDetailsScreen> {
     setState(() => _isSaving = true);
 
     try {
-      final jobData = ref.read(jobProvider.notifier);
+      final jobData = ref.read(jobProvider);
 
       final updatedJob = await jobData.updateJob(
         jobId: _currentJob.id,
@@ -221,7 +221,7 @@ class _JobDetailsScreenState extends ConsumerState<JobDetailsScreen> {
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
                       Text(
-                        _currentJob.rubric['max_questions'].toString(),
+                        (_currentJob.rubric['max_questions'] ?? 5).toString(),
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ],
@@ -318,7 +318,7 @@ class _JobDetailsScreenState extends ConsumerState<JobDetailsScreen> {
                     ),
                     onPressed: () async {
                       try {
-                        final jobData = ref.read(jobProvider.notifier);
+                        final jobData = ref.read(jobProvider);
                         final updated = await jobData.setJobStatus(
                           jobId: _currentJob.id,
                           isActive: !_currentJob.isActive,

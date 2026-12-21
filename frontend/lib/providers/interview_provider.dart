@@ -1,245 +1,86 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hirelens/models/interview.dart';
+import 'package:hirelens/services/network_client.dart';
 import 'network_client_provider.dart';
+import 'fetch_pages.dart';
+import 'package:hirelens/models/interview.dart';
 
-final interviewProvider =
-    NotifierProvider<InterviewNotifier, InterviewState>(InterviewNotifier.new);
+final interviewProvider = Provider<InterviewProvider>(
+  (ref) => InterviewProvider(ref.watch(networkClientProvider)),
+);
 
-class InterviewState {
-  const InterviewState({
-    this.currentInterview,
-    this.candidateInterviews = const [],
-    this.rankedInterviews = const [],
-    this.currentQuestion,
-    this.isLoading = false,
-    this.error,
-  });
-  final Interview? currentInterview;
-  final List<Interview> candidateInterviews;
-  final List<Interview> rankedInterviews;
-  final Question? currentQuestion;
-  final bool isLoading;
-  final String? error;
-  bool hasInterviewForJob(String jobId) =>
-      candidateInterviews.any((i) => i.jobId == jobId);
-  InterviewState copyWith({
-    Interview? currentInterview,
-    List<Interview>? candidateInterviews,
-    List<Interview>? rankedInterviews,
-    Question? currentQuestion,
-    bool? isLoading,
-    String? error,
-    bool clearQuestion = false,
-  }) =>
-      InterviewState(
-        currentInterview: currentInterview ?? this.currentInterview,
-        candidateInterviews: candidateInterviews ?? this.candidateInterviews,
-        rankedInterviews: rankedInterviews ?? this.rankedInterviews,
-        currentQuestion:
-            clearQuestion ? null : currentQuestion ?? this.currentQuestion,
-        isLoading: isLoading ?? this.isLoading,
-        error: error,
-      );
-}
+class InterviewProvider {
+  const InterviewProvider(this._client);
+  final NetworkClient _client;
 
-class InterviewNotifier extends Notifier<InterviewState> {
-  @override
-  InterviewState build() => const InterviewState();
-
-  Future<void> startInterview({
+  Future<Interview> startInterview({
     required String candidateId,
     required String jobId,
   }) async {
-    state = state.copyWith(isLoading: true);
+    final response = await _client.post('/interviews', {
+      'candidate_id': candidateId,
+      'job_id': jobId,
+    });
 
-    try {
-      final response =
-          await ref.read(networkClientProvider).post('/interviews', {
-        'candidate_id': candidateId,
-        'job_id': jobId,
-      });
-
-      state = state.copyWith(
-          currentInterview: Interview.fromJson(response),
-          clearQuestion: true,
-          isLoading: false);
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      rethrow;
-    }
+    return Interview.fromJson(response);
   }
 
-  Future<void> getInterview(String interviewId) async {
-    state = state.copyWith(isLoading: true);
-
-    try {
-      final response =
-          await ref.read(networkClientProvider).get('/interviews/$interviewId');
-      state = state.copyWith(
-          currentInterview: Interview.fromJson(response), isLoading: false);
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      rethrow;
-    }
+  Future<Interview> getInterview(String interviewId) async {
+    final response = await _client.get('/interviews/$interviewId');
+    return Interview.fromJson(response);
   }
 
-  Future<void> fetchCandidateInterviews(
-    String candidateId, {
-    int limit = 100,
-    int offset = 0,
-  }) async {
-    state = state.copyWith(isLoading: true);
-
-    try {
-      final response = await ref.read(networkClientProvider).get(
-            '/interviews?candidate_id=$candidateId&limit=$limit&offset=$offset',
-          );
-
-      final List<dynamic> interviewList = response as List<dynamic>;
-      state = state.copyWith(
-          candidateInterviews: interviewList
-              .map((i) => Interview.fromJson(i))
-              .toList(growable: false),
-          isLoading: false);
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      rethrow;
-    }
-  }
-
-  Future<void> getNextQuestion(String interviewId) async {
-    state = state.copyWith(isLoading: true);
-
-    try {
-      final response = await ref
-          .read(networkClientProvider)
-          .post('/interviews/$interviewId/next-question', {});
-
-      state = state.copyWith(
-          currentQuestion: Question.fromJson(response), isLoading: false);
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      rethrow;
-    }
-  }
-
-  Future<void> submitAnswer(String interviewId, String answer) async {
-    state = state.copyWith(isLoading: true);
-
-    try {
-      await ref.read(networkClientProvider).post(
-        '/interviews/$interviewId/answer',
-        {'answer': answer},
+  Future<List<Interview>> fetchCandidateInterviews(String candidateId) =>
+      fetchPages(
+        _client,
+        '/interviews?candidate_id=$candidateId',
+        Interview.fromJson,
       );
 
-      state = state.copyWith(isLoading: false);
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      rethrow;
-    }
+  Future<Question> getNextQuestion(String interviewId) async {
+    final response = await _client.post(
+      '/interviews/$interviewId/next-question',
+      {},
+    );
+
+    return Question.fromJson(response);
   }
 
-  Future<void> submitInterview(String interviewId) async {
-    state = state.copyWith(isLoading: true);
+  Future<bool> submitAnswer(String interviewId, String answer) async {
+    final result = await _client.post('/interviews/$interviewId/answer', {
+      'answer': answer,
+    });
+    return result['has_next_question'] as bool;
+  }
 
-    try {
-      final response = await ref
-          .read(networkClientProvider)
-          .post('/interviews/$interviewId/submit', {});
+  Future<Interview> submitInterview(String interviewId) async {
+    final response = await _client.post('/interviews/$interviewId/submit', {});
 
-      state = state.copyWith(
-          currentInterview: Interview.fromJson(response), isLoading: false);
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      rethrow;
-    }
+    return Interview.fromJson(response);
   }
 
   Future<List<InterviewResult>> fetchJobResults(
     String jobId,
     String employerId,
   ) async {
-    final response = await ref.read(networkClientProvider).get(
-          '/interviews/job/$jobId/results?employer_id=$employerId',
-        );
+    final response = await _client.get(
+      '/interviews/job/$jobId/results?employer_id=$employerId',
+    );
     return (response as List)
         .map((row) => InterviewResult.fromJson(row))
         .toList();
   }
 
-  Future<void> getRankedInterviews(
+  Future<List<Interview>> getRankedInterviews(
     String jobId, {
     int limit = 100,
     int offset = 0,
   }) async {
-    state = state.copyWith(isLoading: true);
+    final response = await _client.get(
+      '/interviews/job/$jobId/ranked?limit=$limit&offset=$offset',
+    );
 
-    try {
-      final response = await ref.read(networkClientProvider).get(
-            '/interviews/job/$jobId/ranked?limit=$limit&offset=$offset',
-          );
-
-      final List<dynamic> interviewList = response as List<dynamic>;
-      state = state.copyWith(
-          rankedInterviews: interviewList
-              .map((i) => Interview.fromJson(i))
-              .toList(growable: false),
-          isLoading: false);
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      rethrow;
-    }
-  }
-
-  Future<int> getCandidateCountForJob(String jobId) async {
-    try {
-      final response = await ref.read(networkClientProvider).get(
-            '/interviews/job/$jobId/ranked?limit=1&offset=0',
-          );
-
-      final List<dynamic> interviewList = response as List<dynamic>;
-      return interviewList.length;
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      return 0;
-    }
-  }
-
-  Future<int> getInterviewCountForEmployer(String employerId) async {
-    try {
-      // Get all jobs for employer first
-      final jobsResponse = await ref.read(networkClientProvider).get(
-            '/jobs/employer/$employerId?limit=100&offset=0',
-          );
-
-      final List<dynamic> jobsList = jobsResponse as List<dynamic>;
-
-      int totalInterviews = 0;
-
-      // For each job, count ranked interviews
-      for (final jobData in jobsList) {
-        final jobId = jobData['id'];
-        try {
-          final interviewsResponse = await ref.read(networkClientProvider).get(
-                '/interviews/job/$jobId/ranked?limit=1&offset=0',
-              );
-          final List<dynamic> interviewsList =
-              interviewsResponse as List<dynamic>;
-          totalInterviews += interviewsList.length;
-        } catch (e) {
-          // Skip if error getting interviews for this job
-          continue;
-        }
-      }
-
-      return totalInterviews;
-    } catch (e) {
-      state = state.copyWith(error: e.toString(), isLoading: false);
-      return 0;
-    }
-  }
-
-  void clearError() {
-    state = state.copyWith();
+    return (response as List)
+        .map((row) => Interview.fromJson(row))
+        .toList(growable: false);
   }
 }

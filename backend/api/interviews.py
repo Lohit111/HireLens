@@ -3,7 +3,6 @@
 import logging
 from typing import Optional
 import uuid
-import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel
@@ -18,8 +17,6 @@ from models.interview import (
     get_interview_by_id,
     get_interview_by_candidate_and_job,
     get_interviews_by_candidate,
-    get_interviews_by_job,
-    get_interviews_by_status,
     update_conversation,
     update_interview_status,
     update_interview_evaluation,
@@ -77,6 +74,7 @@ class InterviewResponse(BaseModel):
 class NextQuestionResponse(BaseModel):
     """Next question response."""
 
+    max_questions: int
     question_number: int
     question: str
     topic: str
@@ -220,6 +218,26 @@ async def list_candidate_interviews(
     ]
 
 
+async def _active_interview(db: AsyncSession, interview_id: uuid.UUID) -> Interview:
+    """Serialize writes so simultaneous requests cannot submit or answer twice."""
+    interview = await db.scalar(
+        select(Interview).where(Interview.id == interview_id).with_for_update()
+    )
+    if not interview:
+        raise HTTPException(status_code=404, detail="Interview not found")
+    if interview.status != InterviewStatus.STARTED:
+        raise HTTPException(status_code=400, detail="Interview already submitted")
+    return interview
+
+
+async def _interview_job(db: AsyncSession, interview: Interview) -> tuple[Job, int]:
+    job = await get_job_by_id(db, interview.job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    count = job.rubric.get("max_questions")
+    return job, count if type(count) is int and count > 0 else 5
+
+
 @router.post("/{interview_id}/next-question", response_model=NextQuestionResponse)
 async def get_next_question(
     interview_id: uuid.UUID,
@@ -243,34 +261,19 @@ async def get_next_question(
     Raises:
         HTTPException: If interview not found, completed, or agent fails.
     """
-    interview = await get_interview_by_id(db, interview_id)
-    if not interview:
-        raise HTTPException(status_code=404, detail="Interview not found")
-
-    # Only allow questions if interview is STARTED or PROCESSING
-    if interview.status == InterviewStatus.PROCESSED:
-        raise HTTPException(status_code=400, detail="Interview is already completed")
-
-    # Fetch related data
-    job = await get_job_by_id(db, interview.job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-
+    interview = await _active_interview(db, interview_id)
+    job, max_questions = await _interview_job(db, interview)
     candidate = await get_user_by_id(db, interview.candidate_id)
     if not candidate:
         raise HTTPException(status_code=404, detail="Candidate not found")
 
     existing_conversation = [dict(q) for q in (interview.conversation or [])]
 
-    # Set status to PROCESSING when interview becomes active
-    if interview.status == InterviewStatus.STARTED:
-        await update_interview_status(db, interview_id, InterviewStatus.PROCESSING)
-        await db.commit()
-
     # Return pending unanswered question idempotently instead of generating a duplicate
     if existing_conversation and existing_conversation[-1].get("answer") is None:
         pending = existing_conversation[-1]
         return NextQuestionResponse(
+            max_questions=max_questions,
             question_number=pending["question_number"],
             question=pending["question"],
             topic=pending["topic"],
@@ -280,7 +283,6 @@ async def get_next_question(
             topics_covered=pending.get("topics_covered", []),
         )
 
-    max_questions = job.rubric.get("max_questions", 5)
     if len(existing_conversation) >= max_questions:
         raise HTTPException(
             status_code=400,
@@ -319,6 +321,7 @@ async def get_next_question(
     await db.commit()
 
     return NextQuestionResponse(
+        max_questions=max_questions,
         question_number=question_data["question_number"],
         question=question_data["question"],
         topic=question_data["topic"],
@@ -351,12 +354,10 @@ async def submit_answer(
     Raises:
         HTTPException: If interview not found or no pending question.
     """
-    interview = await get_interview_by_id(db, interview_id)
-    if not interview:
-        raise HTTPException(status_code=404, detail="Interview not found")
-
-    if interview.status == InterviewStatus.PROCESSED:
-        raise HTTPException(status_code=400, detail="Interview is already completed")
+    interview = await _active_interview(db, interview_id)
+    if not answer_data.answer.strip():
+        raise HTTPException(status_code=400, detail="Answer cannot be blank")
+    _, max_questions = await _interview_job(db, interview)
 
     # Find the last question in conversation (should be unanswered)
     if not interview.conversation:
@@ -375,9 +376,6 @@ async def submit_answer(
     await update_conversation(db, interview_id, conversation)
     await db.commit()
 
-    # Check if interview is complete
-    job = await get_job_by_id(db, interview.job_id)
-    max_questions = job.rubric.get("max_questions", 5)
     has_next = len(conversation) < max_questions
 
     return SubmitAnswerResponse(
@@ -411,20 +409,12 @@ async def submit_interview(
     Raises:
         HTTPException: If interview not found or not ready to submit.
     """
-    interview = await get_interview_by_id(db, interview_id)
-    if not interview:
-        raise HTTPException(status_code=404, detail="Interview not found")
-
-    if interview.status == InterviewStatus.PROCESSED:
-        raise HTTPException(status_code=400, detail="Interview already processed")
-
-    # Validate conversation is non-empty and all questions are answered
-    if not interview.conversation:
-        raise HTTPException(status_code=400, detail="Cannot submit an empty interview")
-
-    for question in interview.conversation:
-        if question.get("answer") is None:
-            raise HTTPException(status_code=400, detail="All questions must be answered")
+    interview = await _active_interview(db, interview_id)
+    _, max_questions = await _interview_job(db, interview)
+    if len(interview.conversation or []) != max_questions:
+        raise HTTPException(status_code=400, detail="Complete all configured questions first")
+    if any(not (turn.get("answer") or "").strip() for turn in interview.conversation):
+        raise HTTPException(status_code=400, detail="All questions must be answered")
 
     # Set status to PROCESSING
     await update_interview_status(db, interview_id, InterviewStatus.PROCESSING)
@@ -548,6 +538,10 @@ async def _score_interview_background(
         conversation: Completed conversation with all answers.
     """
     from models.database import async_session_factory
+
+    if async_session_factory is None:
+        logger.error("Database session factory is not initialized")
+        return
 
     # Create a new session for the background task
     async with async_session_factory() as db:

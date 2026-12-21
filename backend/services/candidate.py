@@ -9,7 +9,11 @@ from services.storage import resolve_candidate_resume_text
 
 
 async def load_candidate(candidate_id: UUID, *, for_autofill: bool = False) -> dict | None:
-    async with database.async_session_factory() as session:
+    session_factory = database.async_session_factory
+    if session_factory is None:
+        return None
+
+    async with session_factory() as session:
         user = await get_user_by_id(session, candidate_id, include_additional_info=for_autofill)
         if not user or user.role != UserRole.CANDIDATE:
             return None

@@ -268,11 +268,12 @@ class ScoringGraphRunner:
             f"Completed Interview Transcript:\n{state['formatted_conversation']}"
         )
 
-        result: ScoringLLMOutput = await structured_llm.ainvoke(
+        result = await structured_llm.ainvoke(
             [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
         )
+        validated_result = ScoringLLMOutput.model_validate(result)
 
-        return {"llm_output": result.model_dump()}
+        return {"llm_output": validated_result.model_dump()}
 
     async def _compute_and_validate(self, state: ScoringState) -> dict[str, Any]:
         raw = state.get("llm_output") or {}

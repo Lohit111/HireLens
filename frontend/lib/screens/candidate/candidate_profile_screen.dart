@@ -5,7 +5,8 @@ import 'package:hirelens/services/file_picker_service.dart';
 import 'autofill_details_screen.dart';
 
 class CandidateProfileScreen extends ConsumerStatefulWidget {
-  const CandidateProfileScreen({super.key});
+  const CandidateProfileScreen({super.key, required this.actions});
+  final Widget actions;
 
   @override
   ConsumerState<CandidateProfileScreen> createState() =>
@@ -191,6 +192,7 @@ class _CandidateProfileScreenState
                   ),
             ),
           ),
+          const SizedBox(height: 16), widget.actions,
         ],
       ),
     );

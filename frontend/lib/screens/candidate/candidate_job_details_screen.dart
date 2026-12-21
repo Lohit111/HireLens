@@ -1,3 +1,4 @@
+import 'package:hirelens/models/interview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hirelens/models/job.dart';
@@ -5,12 +6,23 @@ import 'package:hirelens/providers/interview_provider.dart';
 import 'package:hirelens/providers/user_provider.dart';
 import 'package:hirelens/screens/candidate/interview_screen.dart';
 
+extension InterviewJobStatus on Interview {
+  String get jobStatusLabel => switch (status) {
+    'started' => 'Interview Started',
+    'processing' => 'Interview Processing',
+    'processed' => 'Interview Completed',
+    _ => status,
+  };
+}
+
 class CandidateJobDetailsScreen extends ConsumerStatefulWidget {
   final Job job;
+  final Interview? interview;
   final String candidateId;
 
   const CandidateJobDetailsScreen({
     required this.job,
+    required this.interview,
     required this.candidateId,
     super.key,
   });
@@ -22,6 +34,7 @@ class CandidateJobDetailsScreen extends ConsumerStatefulWidget {
 
 class _CandidateJobDetailsScreenState
     extends ConsumerState<CandidateJobDetailsScreen> {
+  bool _starting = false;
   Future<void> _startInterview() async {
     final userData = ref.read(userProvider);
     final user = userData.currentUser;
@@ -36,29 +49,25 @@ class _CandidateJobDetailsScreenState
       return;
     }
 
+    setState(() => _starting = true);
     try {
-      final interviewData = ref.read(interviewProvider.notifier);
-      await interviewData.startInterview(
+      final interviewData = ref.read(interviewProvider);
+      final interview = await interviewData.startInterview(
         candidateId: widget.candidateId,
         jobId: widget.job.id,
       );
 
-      if (mounted) {
-        // Navigate to interview screen
-        final interviewId = ref.read(interviewProvider).currentInterview?.id;
-        if (interviewId != null) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder:
-                  (context) =>
-                      InterviewScreen(interviewId: interviewId.toString()),
-            ),
-          );
-        }
-      }
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => InterviewScreen(interviewId: interview.id),
+        ),
+      );
+      if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
+      setState(() => _starting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error starting interview: $e'),
@@ -70,8 +79,7 @@ class _CandidateJobDetailsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final interviews = ref.watch(interviewProvider);
-    final hasInterview = interviews.hasInterviewForJob(widget.job.id);
+    final hasInterview = widget.interview != null;
     final job = widget.job;
     final rubric = job.rubric as Map<String, dynamic>? ?? {};
 
@@ -128,11 +136,7 @@ class _CandidateJobDetailsScreenState
             ],
 
             // Interview Status Section
-            _buildInterviewStatusCard(
-              context,
-              hasInterview,
-              interviews.isLoading,
-            ),
+            _buildInterviewStatusCard(context, hasInterview, _starting),
             const SizedBox(height: 24),
 
             // Start Interview Button
@@ -140,7 +144,7 @@ class _CandidateJobDetailsScreenState
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: interviews.isLoading ? null : _startInterview,
+                  onPressed: _starting ? null : _startInterview,
                   icon: const Icon(Icons.videocam),
                   label: const Text('Start Interview'),
                   style: ElevatedButton.styleFrom(
@@ -154,7 +158,7 @@ class _CandidateJobDetailsScreenState
                 child: ElevatedButton.icon(
                   onPressed: null,
                   icon: const Icon(Icons.check_circle),
-                  label: const Text('Interview Completed'),
+                  label: Text(widget.interview!.jobStatusLabel),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.green,
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -267,44 +271,43 @@ class _CandidateJobDetailsScreenState
     }
 
     // Max Questions
-    if (rubric['max_questions'] != null) {
-      widgets.add(
-        Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Number of Questions',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+    final count = rubric['max_questions'] ?? 5;
+    widgets.add(
+      Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Number of Questions',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade100,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  count == 1 ? '1 question' : '$count questions',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Colors.orange.shade700,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.orange.shade100,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '${rubric['max_questions']} questions',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Colors.orange.shade700,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      );
-    }
+      ),
+    );
 
     return widgets;
   }
@@ -354,14 +357,14 @@ class _CandidateJobDetailsScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Interview Completed',
+                      widget.interview!.jobStatusLabel,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: Colors.green.shade700,
                       ),
                     ),
                     Text(
-                      'You have already completed an interview for this job.',
+                      'See the Interviews tab for details.',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: Colors.green.shade600,
                       ),

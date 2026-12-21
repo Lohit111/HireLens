@@ -286,8 +286,10 @@ class QuestioningGraphRunner:
             f"Conversation So Far:\n{_format_conversation(state['current_conversation'])}"
         )
 
-        assessment: AnswerAssessment = await structured_llm.ainvoke(
-            [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
+        assessment = AnswerAssessment.model_validate(
+            await structured_llm.ainvoke(
+                [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
+            )
         )
 
         updated_covered = _merge_topics(
@@ -375,8 +377,10 @@ class QuestioningGraphRunner:
             f"Conversation So Far:\n{_format_conversation(state['current_conversation'])}"
         )
 
-        result: QuestionOutput = await structured_llm.ainvoke(
-            [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
+        result = QuestionOutput.model_validate(
+            await structured_llm.ainvoke(
+                [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
+            )
         )
 
         return {

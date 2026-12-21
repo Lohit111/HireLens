@@ -33,15 +33,15 @@ class Interview {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'candidate_id': candidateId,
-        'job_id': jobId,
-        'conversation': conversation,
-        'evaluation': evaluation,
-        'score': score,
-        'status': status,
-        'created_at': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'candidate_id': candidateId,
+    'job_id': jobId,
+    'conversation': conversation,
+    'evaluation': evaluation,
+    'score': score,
+    'status': status,
+    'created_at': createdAt.toIso8601String(),
+  };
 
   bool get isStarted => status == 'started';
   bool get isProcessing => status == 'processing';
@@ -58,18 +58,20 @@ class InterviewResult {
   final Map<String, double> scores;
 
   InterviewResult.fromJson(Map<String, dynamic> json)
-      : id = json['id'],
-        conversation = List<Map<String, dynamic>>.from(json['conversation'] ?? []),
-        candidateId = json['candidate_id'],
-        name = json['candidate_name'],
-        status = json['status'],
-        overall = (json['score'] as num?)?.toDouble(),
-        scores = {
-          for (final entry in (json['scores'] as Map? ?? {}).entries)
-            if (entry.value is num)
-              entry.key.toString().trim().toLowerCase():
-                  (entry.value as num).toDouble(),
-        };
+    : id = json['id'],
+      conversation = List<Map<String, dynamic>>.from(
+        json['conversation'] ?? [],
+      ),
+      candidateId = json['candidate_id'],
+      name = json['candidate_name'],
+      status = json['status'],
+      overall = (json['score'] as num?)?.toDouble(),
+      scores = {
+        for (final entry in (json['scores'] as Map? ?? {}).entries)
+          if (entry.value is num)
+            entry.key.toString().trim().toLowerCase():
+                (entry.value as num).toDouble(),
+      };
 
   double? scoreFor(String criterion) {
     if (status != 'processed') return null;
@@ -78,6 +80,7 @@ class InterviewResult {
 }
 
 class Question {
+  final int maxQuestions;
   final int questionNumber;
   final String question;
   final String topic;
@@ -87,6 +90,7 @@ class Question {
   final List<String> topicsCovered;
 
   Question({
+    this.maxQuestions = 5,
     required this.questionNumber,
     required this.question,
     required this.topic,
@@ -98,6 +102,7 @@ class Question {
 
   factory Question.fromJson(Map<String, dynamic> json) {
     return Question(
+      maxQuestions: json['max_questions'] ?? 5,
       questionNumber: json['question_number'],
       question: json['question'],
       topic: json['topic'],

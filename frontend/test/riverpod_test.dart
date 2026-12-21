@@ -1,3 +1,5 @@
+import 'package:hirelens/main.dart';
+import 'package:hirelens/screens/candidate/candidate_job_details_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,13 +8,16 @@ import 'package:hirelens/providers/job_provider.dart';
 import 'package:hirelens/providers/network_client_provider.dart';
 import 'package:hirelens/providers/user_provider.dart';
 import 'package:hirelens/screens/candidate/external_jobs.dart';
+import 'package:hirelens/screens/candidate/candidate_interviews_screen.dart';
 import 'package:hirelens/services/network_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Client extends Fake implements NetworkClient {
   int refreshes = 0;
+  bool multiplePages = false;
   String? token;
   bool offline = false;
+  String role = 'candidate';
 
   @override
   Future<dynamic> get(String endpoint) async {
@@ -23,12 +28,14 @@ class _Client extends Fake implements NetworkClient {
         'id': 'u',
         'email': 'me@example.com',
         'name': 'Me',
-        'role': 'candidate',
+        'role': role,
         'created_at': created,
       };
     }
+    if (endpoint.startsWith('/jobs/employer/u?')) return [];
+    if (endpoint == '/users/count/role/candidate') return {'count': 2};
     if (endpoint.startsWith('/jobs?')) {
-      return [
+      final rows = [
         {
           'id': 'j',
           'employer_id': 'e',
@@ -39,6 +46,13 @@ class _Client extends Fake implements NetworkClient {
           'created_at': created,
         },
       ];
+      if (multiplePages && endpoint.endsWith('&offset=0')) {
+        return List.generate(
+          100,
+          (i) => <String, dynamic>{...rows.single, 'id': 'job-$i'},
+        );
+      }
+      return rows;
     }
     if (endpoint.startsWith('/interviews?candidate_id=u&')) {
       return [
@@ -68,6 +82,83 @@ class _Client extends Fake implements NetworkClient {
 }
 
 void main() {
+  testWidgets('candidate tabs open jobs, interviews, explore and profile', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'user_email': 'me@example.com'});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          networkClientProvider.overrideWithValue(_Client()),
+          fcmTokenProvider.overrideWithValue(() => null),
+        ],
+        child: const MyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.widget<BottomNavigationBar>(
+      find.byType(BottomNavigationBar),
+    );
+    expect(bar.items.map((item) => item.label), [
+      'Jobs',
+      'Interviews',
+      'Explore',
+      'Profile',
+    ]);
+    expect(find.text('Engineer'), findsOneWidget);
+    await tester.tap(find.text('Interviews'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CandidateInterviewsScreen), findsOneWidget);
+    await tester.tap(find.text('Explore'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExternalJobs), findsOneWidget);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Upload Resume'), findsOneWidget);
+  });
+
+  testWidgets('employer jobs, stats and profile actions have separate tabs', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'user_email': 'me@example.com'});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          networkClientProvider.overrideWithValue(_Client()..role = 'employer'),
+          fcmTokenProvider.overrideWithValue(() => null),
+        ],
+        child: const MyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.widget<BottomNavigationBar>(
+      find.byType(BottomNavigationBar),
+    );
+    expect(bar.items.map((item) => item.label), [
+      'Jobs',
+      'Dashboard',
+      'Profile',
+    ]);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.byTooltip('Create New Job'), findsOneWidget);
+    expect(find.text('Recent Jobs'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.dashboard));
+    await tester.pumpAndSettle();
+    expect(find.text('Total Jobs'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.text('Recent Jobs'), findsNothing);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.text('me@example.com'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tester.tap(find.text('Logout'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomNavigationBar), findsNothing);
+  });
+
   test(
     'restores login, registers token and clears saved email on logout',
     () async {
@@ -99,24 +190,50 @@ void main() {
       final container = ProviderContainer.test(
         overrides: [networkClientProvider.overrideWithValue(client)],
       );
-      final jobs = container.read(jobProvider.notifier);
-      final request = jobs.fetchActiveJobs();
-      expect(container.read(jobProvider).isLoading, isTrue);
-      await expectLater(request, throwsException);
-      expect(container.read(jobProvider).error, contains('Offline'));
-      client.offline = false;
-      await jobs.fetchActiveJobs();
-      expect(container.read(jobProvider).error, isNull);
-      final job = container.read(jobProvider).jobs.single;
-      await container
-          .read(interviewProvider.notifier)
-          .fetchCandidateInterviews('u');
-      expect(
-        container.read(interviewProvider).hasInterviewForJob(job.id),
-        isTrue,
+      final jobs = container.read(jobProvider);
+      await expectLater(
+        jobs.fetchActiveJobs(),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Offline'),
+          ),
+        ),
       );
+      client.offline = false;
+      final job = (await jobs.fetchActiveJobs()).single;
+      final interviews = await container
+          .read(interviewProvider)
+          .fetchCandidateInterviews('u');
+      expect(interviews.single.jobId, job.id);
+      expect(interviews.single.jobStatusLabel, 'Interview Completed');
     },
   );
+
+  test('loads jobs past the first API page', () async {
+    final client = _Client()..multiplePages = true;
+    final jobs = await JobProvider(client).fetchActiveJobs();
+    expect(jobs, hasLength(101));
+    expect(jobs.last.id, 'j');
+  });
+  testWidgets('interviews can retry after an API failure', (tester) async {
+    final client = _Client()..offline = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [networkClientProvider.overrideWithValue(client)],
+        child: const MaterialApp(
+          home: Scaffold(body: CandidateInterviewsScreen(userId: 'u')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No interviews yet'), findsNothing);
+    client.offline = false;
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsOneWidget);
+  });
 
   testWidgets('external jobs refresh through the shared client', (
     tester,

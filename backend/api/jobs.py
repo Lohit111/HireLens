@@ -4,7 +4,7 @@ from typing import Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.database import get_db
@@ -27,7 +27,7 @@ class JobRubric(BaseModel):
 
     criteria: list  # [{name, weight, max_score}]
     required_topics: list  # [String]
-    max_questions: int
+    max_questions: int = Field(default=5, ge=1, le=20)
 
 
 class JobCreate(BaseModel):
@@ -76,7 +76,11 @@ async def run_matcher_in_background(job_id: uuid.UUID):
     # Ensure database is initialized
     if async_session_factory is None:
         await init_db()
-    
+
+    if async_session_factory is None:
+        print("Database session factory is not initialized")
+        return
+
     # Create a fresh database session for background work
     async with async_session_factory() as db:
         try:

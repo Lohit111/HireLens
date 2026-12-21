@@ -250,13 +250,14 @@ POST /api/interviews/{interview_id}/next-question
 ```
 
 Calls Questioning Agent to generate next adaptive question.
-Sets status to `processing` on first call.
+The interview stays `started` during questioning. An unanswered question is returned again on retry. Both new and pending questions include the job's `max_questions` (1-20, default 5 when omitted).
 
 **Response:** `200 OK`
 
 ```json
 {
   "question_number": 1,
+  "max_questions": 5,
   "question": "Tell me about your experience with...",
   "topic": "systems_design",
   "difficulty": "medium",
@@ -301,6 +302,7 @@ POST /api/interviews/{interview_id}/answer
 POST /api/interviews/{interview_id}/submit
 ```
 
+Requires a started interview with exactly the configured number of questions and a nonblank answer to each. Save the final answer through `/answer` before calling this endpoint. Once submitted, further questions, answers and submissions are rejected.
 Triggers Scoring Agent asynchronously (background task).
 Returns immediately with status = `processing`.
 
