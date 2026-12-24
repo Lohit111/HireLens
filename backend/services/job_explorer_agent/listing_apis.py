@@ -1,0 +1,519 @@
+"""Fetch India-based technical jobs as raw records for the explorer agent."""
+
+import asyncio
+import logging
+import os
+import re
+from time import monotonic
+from urllib.parse import urlsplit
+
+import httpx
+
+log = logging.getLogger(__name__)
+
+DEFAULT_ROLES = (
+    "software engineer,software developer,backend engineer,frontend engineer,"
+    "full stack developer,mobile developer,DevOps engineer,site reliability engineer,"
+    "platform engineer,cloud engineer,data engineer,machine learning engineer,"
+    "AI engineer,data scientist,QA automation engineer,cybersecurity engineer,"
+    "forward deployed engineer,systems engineer,software engineering intern"
+)
+DEFAULT_LOCATIONS = (
+    "Hyderabad,Bengaluru,Mumbai,Chennai,Pune,Delhi NCR,"
+    "Gurugram,Noida,Ahmedabad,Kolkata,India"
+)
+PREFERRED_CITIES = (
+    ("hyderabad", "secunderabad"),
+    ("bengaluru", "bangalore"),
+    ("mumbai", "navi mumbai", "thane"),
+    ("chennai",),
+    ("pune",),
+    ("delhi", "new delhi", "ncr", "gurgaon", "gurugram", "noida", "greater noida", "faridabad", "ghaziabad"),
+)
+INDIAN_PLACES = (
+    "india", "indian", "bharat", "ahmedabad", "gandhinagar", "kolkata",
+    "calcutta", "kochi", "cochin", "ernakulam", "thiruvananthapuram", "trivandrum",
+    "coimbatore", "mysore", "mysuru", "mangalore", "mangaluru", "visakhapatnam",
+    "vizag", "vijayawada", "tirupati", "warangal", "nagpur", "nashik",
+    "aurangabad", "indore", "bhopal", "jaipur", "jodhpur", "chandigarh",
+    "mohali", "panchkula", "lucknow", "kanpur", "surat", "vadodara",
+    "bhubaneswar", "bhubaneshwar", "cuttack", "patna", "ranchi", "guwahati",
+    "dehradun", "goa", "panaji", "rajkot", "raipur", "jamshedpur", "madurai",
+    "tiruchirappalli", "trichy", "salem", "vellore", "hubli", "hubballi",
+    "dharwad", "belagavi", "belgaum", "pondicherry", "puducherry",
+    "telangana", "karnataka", "maharashtra", "tamil nadu", "andhra pradesh",
+    "kerala", "gujarat", "rajasthan", "uttar pradesh", "west bengal",
+    "madhya pradesh", "haryana", "odisha", "orissa", "bihar", "jharkhand",
+    "assam", "uttarakhand", "chhattisgarh", "himachal pradesh",
+    "jammu and kashmir", "ladakh",
+) + tuple(city for group in PREFERRED_CITIES for city in group)
+
+TECH_ROLE = re.compile(
+    r"\b(?:software|sde\d*|swe\d*|fde\d*|forward[ -]deployed|"
+    r"developer|programmer|coding|full[ -]?stack|front[ -]?end|back[ -]?end|"
+    r"web engineer|mobile|android|ios|flutter|react(?: native)?|node\.?js|"
+    r"python|java|javascript|typescript|golang|rust|dotnet|asp\.net|"
+    r"dev[ -]?ops|devsecops|sre|site reliability|platform engineer|"
+    r"infrastructure|cloud|kubernetes|network|systems? (?:engineer|administrator)|"
+    r"database|dba|data (?:engineer|scientist|analyst|architect|platform)|"
+    r"machine learning|ml engineer|ai|artificial intelligence|genai|llm|nlp|"
+    r"computer vision|mlo[ -]?ps|"
+    r"qa|sdet|test(?:ing)? (?:engineer|automation)|quality assurance|"
+    r"cyber[ -]?security|information security|security engineer|"
+    r"application security|penetration test(?:er|ing)|"
+    r"embedded|firmware|robotics|automation engineer|"
+    r"technical (?:support|architect|consultant|lead|program manager)|tech lead|"
+    r"solutions? (?:engineer|architect)|application engineer|"
+    r"engineering manager|computer science|it (?:engineer|support|administrator|analyst)|"
+    r"erp|sap|salesforce|servicenow|release engineer|build engineer)\b",
+    re.I,
+)
+NON_TECH = re.compile(
+    r"\b(?:recruiter|recruitment|talent acquisition|account executive|"
+    r"sales representative|business development|marketing manager|product marketing|"
+    r"human resources|finance|accountant|copywriter|content writer|"
+    r"civil engineer|mechanical engineer|electrical engineer|"
+    r"chemical engineer|construction engineer)\b",
+    re.I,
+)
+TECH_DEPT = re.compile(
+    r"\b(?:software|engineering|technology|development|infrastructure|"
+    r"data science|data engineering|security|information technology|devops)\b",
+    re.I,
+)
+ATS_DOMAINS = [
+    "jobs.lever.co", "jobs.eu.lever.co", "jobs.ashbyhq.com",
+    "job-boards.greenhouse.io", "boards.greenhouse.io",
+    "myworkdayjobs.com", "jobs.smartrecruiters.com",
+    "apply.workable.com", "jobs.jobvite.com",
+]
+
+
+def csv_env(name, default=""):
+    return list(dict.fromkeys(
+        part.strip() for part in os.getenv(name, default).split(",") if part.strip()
+    ))
+
+
+def int_env(name, default, minimum=1, maximum=1000000):
+    try:
+        return max(minimum, min(maximum, int(os.getenv(name, default))))
+    except (ValueError, TypeError):
+        return default
+
+
+def enabled(name, default="false"):
+    return os.getenv(name, default).strip().lower() == "true"
+
+
+def text_of(value):
+    if isinstance(value, dict):
+        return " ".join(text_of(v) for v in value.values())
+    if isinstance(value, list):
+        return " ".join(text_of(v) for v in value)
+    return str(value) if value is not None else ""
+
+
+def matches_place(value, places):
+    return any(re.search(r"(?<![\w])" + re.escape(p) + r"(?![\w])", value, re.I)
+               for p in places)
+
+
+def structured_india(value):
+    if isinstance(value, dict):
+        return any(
+            (key.lower().replace("_", "") in {"country", "countrycode"} and
+             text_of(item).strip().lower() in {"in", "ind", "india"})
+            or structured_india(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(structured_india(item) for item in value)
+    return False
+
+
+def india_location(location, country=None):
+    # "IN" is only interpreted as a country code in an explicit country field.
+    if text_of(country).strip().lower() in {"in", "ind", "india"}:
+        return True
+    return structured_india(location) or matches_place(text_of(location), INDIAN_PLACES)
+
+
+def location_priority(location):
+    for idx, cities in enumerate(PREFERRED_CITIES):
+        if matches_place(text_of(location), cities):
+            return idx
+    return len(PREFERRED_CITIES)
+
+
+def technical(title, department=""):
+    title = text_of(title)
+    if not title or NON_TECH.search(title):
+        return False
+    if TECH_ROLE.search(title):
+        return True
+    # Catch generic titles such as "Engineer II" or "Intern" in technical teams.
+    return bool(TECH_DEPT.search(text_of(department)) and
+                re.search(r"\b(?:engineer|intern|architect|lead|manager|analyst)\b",
+                          title, re.I))
+
+
+def records(payload):
+    if isinstance(payload, list):
+        return [row for row in payload if isinstance(row, dict)]
+    if isinstance(payload, dict) and len(payload) == 1:
+        value = next(iter(payload.values()))
+        if isinstance(value, list):
+            return records(value)
+    return [payload] if isinstance(payload, dict) and payload else []
+
+
+def sort_unique(rows, location, link):
+    result = []
+    seen = set()
+    for row in sorted(rows, key=lambda x: location_priority(location(x))):
+        key = link(row)
+        if key and key not in seen:
+            seen.add(key)
+            result.append(row)
+    return result
+
+
+async def fetch(url, *, params=None, headers=None, body=None, client=None):
+    if client is None:
+        async with httpx.AsyncClient(timeout=60) as client:
+            return await fetch(url, params=params, headers=headers, body=body, client=client)
+    response = await client.request(
+        "POST" if body is not None else "GET", url,
+        params=params, headers=headers, json=body,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+class ListingAPI:
+    interval = 7200
+    interval_env = ""
+
+    def __init__(self):
+        self.next_run = 0.0
+        self.query_index = 0
+
+    def ready(self):
+        """Skip until this source's own polling interval has elapsed."""
+        now = monotonic()
+        if now < self.next_run:
+            return False
+        seconds = int_env(self.interval_env, self.interval, minimum=0) if self.interval_env else self.interval
+        self.next_run = now + seconds
+        return True
+
+    def searches(self, count):
+        roles = csv_env("JOB_SEARCH_ROLES", DEFAULT_ROLES)
+        locations = csv_env("JOB_SEARCH_LOCATIONS", DEFAULT_LOCATIONS)
+        # Rotate both dimensions. Insert nationwide searches regularly so jobs
+        # outside the preferred cities are also discoverable.
+        if not roles or not locations:
+            return
+        cities = [city for city in locations if city.lower() != "india"]
+        if "india" in {city.lower() for city in locations} and cities:
+            for _ in range(count):
+                i = self.query_index
+                j = i // 2
+                if i % 2 == 0:
+                    role = roles[j % len(roles)]
+                    city = cities[(j % len(roles) + j // len(roles)) % len(cities)]
+                else:
+                    role = roles[j % len(roles)]
+                    city = "India"
+                self.query_index = (i + 1) % (2 * len(roles) * len(cities))
+                yield role, city
+        else:
+            for _ in range(count):
+                i = self.query_index
+                role = roles[i % len(roles)]
+                city = locations[(i % len(roles) + i // len(roles)) % len(locations)]
+                self.query_index = (i + 1) % (len(roles) * len(locations))
+                yield role, city
+
+    async def run(self) -> list | None:
+        raise NotImplementedError
+
+
+class BoardAPI(ListingAPI):
+    boards: str
+    default = ""
+
+    def title(self, row):
+        return row.get("title") or row.get("text")
+
+    def location(self, row):
+        categories = row.get("categories") or {}
+        return [
+            row.get("location"), row.get("secondaryLocations"), row.get("address"),
+            row.get("offices"), categories.get("location"), categories.get("allLocations"),
+        ]
+
+    def department(self, row):
+        categories = row.get("categories") or {}
+        return [row.get("department"), row.get("departments"), row.get("team"),
+                categories.get("department"), categories.get("team")]
+
+    def link(self, row):
+        return row.get("applyUrl") or row.get("absolute_url") or row.get("jobUrl") or row.get("hostedUrl")
+
+    async def run(self):
+        boards = csv_env(self.boards, self.default)
+        if not boards or not self.ready():
+            return None
+        listings = []
+        async with httpx.AsyncClient(timeout=60) as client:
+            for board in boards:
+                if not re.fullmatch(r"[\w.-]+", board) or board in {".", ".."}:
+                    continue
+                try:
+                    payload = await self.jobs(board, client) # type: ignore
+                    rows = records(payload.get("jobs", []) if isinstance(payload, dict) else payload)
+                    for row in rows:
+                        if row.get("isListed") is False:
+                            continue
+                        if (technical(self.title(row), self.department(row))
+                                and india_location(self.location(row), row.get("country"))
+                                and self.link(row)):
+                            listings.append({"board": board, "record": row})
+                    log.info("%s fetched %s (%d raw jobs)", type(self).__name__, board, len(rows))
+                except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+                    log.warning("%s board %s failed (%s)", type(self).__name__, board, type(exc).__name__)
+                await asyncio.sleep(0.5)
+        result = sort_unique(listings, lambda x: self.location(x["record"]),
+                             lambda x: self.link(x["record"]))
+        log.info("%s retained %d India technical jobs", type(self).__name__, len(result))
+        return result
+
+
+class GreenhouseAPI(BoardAPI):
+    boards = "GREENHOUSE_BOARDS"
+    interval_env = "GREENHOUSE_INTERVAL_SECONDS"
+
+    async def jobs(self, board, client=None):
+        return await fetch(
+            f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs",
+            params={"content": "true"}, client=client,
+        )
+
+
+class LeverAPI(BoardAPI):
+    boards = "LEVER_BOARDS"
+    default = "palantir,spotify"
+    interval_env = "LEVER_INTERVAL_SECONDS"
+
+    async def jobs(self, board, client=None):
+        return await fetch(
+            f"https://api.lever.co/v0/postings/{board}",
+            params={"mode": "json"}, client=client,
+        )
+
+
+class AshbyAPI(BoardAPI):
+    boards = "ASHBY_BOARDS"
+    interval_env = "ASHBY_INTERVAL_SECONDS"
+
+    async def jobs(self, board, client=None):
+        return await fetch(
+            f"https://api.ashbyhq.com/posting-api/job-board/{board}",
+            params={"includeCompensation": "true"}, client=client,
+        )
+
+
+class JobSpyAPI(ListingAPI):
+    interval = 3600
+    interval_env = "JOBSPY_INTERVAL_SECONDS"
+
+    async def run(self):
+        if not enabled("JOBSPY_ENABLED") or not self.ready():
+            return None
+        from jobspy import scrape_jobs
+
+        result = []
+        for role, city in self.searches(int_env("JOBSPY_QUERIES_PER_RUN", 2, maximum=30)):
+            try:
+                sites = csv_env("JOBSPY_SITES", "indeed,linkedin,naukri")
+                if not sites:
+                    return []
+                frame = await asyncio.to_thread(
+                    scrape_jobs,
+                    site_name=sites,
+                    search_term=role,
+                    google_search_term=f"{role} jobs in {city}, India",
+                    location="India" if city.lower() == "india" else f"{city}, India",
+                    country_indeed="India",
+                    results_wanted=int_env("JOBSPY_RESULTS_WANTED", 30, maximum=500),
+                    hours_old=int_env("JOBSPY_HOURS_OLD", 168),
+                    linkedin_fetch_description=enabled("JOBSPY_LINKEDIN_DESCRIPTION"),
+                )
+                rows = frame.astype(object).where(frame.notna(), None).to_dict("records")
+                result.extend(row for row in rows
+                              if technical(row.get("title"))
+                              and india_location(row.get("location"), row.get("country")))
+            except Exception as exc:
+                log.warning("JobSpy %s / %s failed (%s)", role, city, type(exc).__name__)
+            await asyncio.sleep(1)
+        return sort_unique(result, lambda x: x.get("location"),
+                           lambda x: x.get("job_url_direct") or x.get("job_url"))
+
+
+class JSearchAPI(ListingAPI):
+    interval = 21600
+    interval_env = "JSEARCH_INTERVAL_SECONDS"
+
+    async def run(self):
+        key = os.getenv("JSEARCH_API_KEY")
+        if not key or not self.ready():
+            return None
+        result = []
+        for role, city in self.searches(int_env("JSEARCH_QUERIES_PER_RUN", 1, maximum=20)):
+            try:
+                data = await fetch(
+                    "https://api.openwebninja.com/jsearch/search-v2",
+                    headers={"x-api-key": key},
+                    params={
+                        "query": f"{role} jobs in {city}, India" if city.lower() != "india" else f"{role} jobs in India",
+                        "country": "in",
+                        "num_pages": int_env("JSEARCH_PAGES", 1, maximum=20),
+                        "date_posted": os.getenv("JSEARCH_DATE_POSTED", "week"),
+                    },
+                )
+                values = data.get("data") or {}
+                rows = records(values.get("jobs", []) if isinstance(values, dict) else values)
+                result.extend(row for row in rows if technical(row.get("job_title"))
+                              and india_location(jsearch_location(row), row.get("job_country")))
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                log.warning("JSearch %s / %s failed (%s)", role, city, type(exc).__name__)
+        return sort_unique(result, jsearch_location, lambda x: x.get("job_apply_link") or x.get("job_google_link"))
+
+
+def jsearch_location(row):
+    return [row.get("job_location"), row.get("job_city"), row.get("job_state"), row.get("job_country")]
+
+
+def search_query(role=None, city="India"):
+    role = role or "software engineering"
+    place = "India" if city.lower() == "india" else f"{city}, India"
+    return f"{role} jobs in {place} official company careers"
+
+
+def web_candidate(row):
+    """Conservative relevance test for search snippets, not proof of a live job."""
+    evidence = " ".join(text_of(row.get(k)) for k in ("title", "content", "support"))
+    return bool(TECH_ROLE.search(evidence) and india_location(evidence))
+
+
+def individual_url(url):
+    """Reject obvious generic ATS board homepages and non-HTTP links."""
+    if not isinstance(url, str):
+        return False
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return False
+    segments = [x for x in parts.path.split("/") if x]
+    host = parts.hostname.lower()
+    if host in {"jobs.lever.co", "jobs.eu.lever.co", "jobs.ashbyhq.com"}:
+        return len(segments) >= 2
+    if host in {"boards.greenhouse.io", "job-boards.greenhouse.io"}:
+        return "jobs" in segments and segments[-1] != "jobs"
+    return bool(segments)
+
+
+class TavilyAPI(ListingAPI):
+    interval = 7200
+    interval_env = "TAVILY_INTERVAL_SECONDS"
+
+    async def run(self):
+        key = os.getenv("TAVILY_API_KEY")
+        if not key or not self.ready():
+            return None
+        result = []
+        for role, city in self.searches(int_env("TAVILY_QUERIES_PER_RUN", 2, maximum=20)):
+            try:
+                data = await fetch(
+                    "https://api.tavily.com/search",
+                    headers={"Authorization": f"Bearer {key}"},
+                    body={
+                        "query": search_query(role, city),
+                        "search_depth": "basic",
+                        "max_results": 20,
+                        "time_range": "week",
+                        "include_domains": ATS_DOMAINS,
+                    },
+                )
+                result.extend(row for row in records(data.get("results", []))
+                              if individual_url(row.get("url")) and web_candidate(row))
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                log.warning("Tavily %s / %s failed (%s)", role, city, type(exc).__name__)
+        return sort_unique(result, lambda x: x.get("content"), lambda x: x.get("url"))
+
+
+class GeminiSearchAPI(ListingAPI):
+    interval = 7200
+    interval_env = "GEMINI_SEARCH_INTERVAL_SECONDS"
+
+    async def run(self):
+        key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+        if not key or not enabled("GEMINI_SEARCH_ENABLED") or not self.ready():
+            return None
+        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        result = []
+        async with httpx.AsyncClient(timeout=60) as client:
+            for role, city in self.searches(int_env("GEMINI_SEARCH_QUERIES_PER_RUN", 1, maximum=10)):
+                prompt = f"""
+Search for individual, currently open {search_query(role, city)}.
+Find up to 20 distinct technical opportunities, including internships and
+full-time roles. Include only jobs located in India or explicitly remote
+from India. Prefer Hyderabad, Bengaluru, Mumbai, Chennai and Pune.
+Prioritize official employer career pages and job-specific ATS URLs.
+For each opening provide the exact title, employer, location and supporting
+source citation. Exclude generic career pages, expired vacancies, non-technical
+roles, training courses and jobs restricted to other countries.
+Do not invent job openings or URLs. If no matching results exist, say so.
+"""
+                try:
+                    data = await fetch(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                        headers={"x-goog-api-key": key},
+                        body={"contents": [{"parts": [{"text": prompt}]}],
+                              "tools": [{"google_search": {}}]},
+                        client=client,
+                    )
+                    for candidate in data.get("candidates", []):
+                        metadata = candidate.get("groundingMetadata") or {}
+                        supports = {}
+                        for item in metadata.get("groundingSupports", []):
+                            segment = (item.get("segment") or {}).get("text", "")
+                            for index in item.get("groundingChunkIndices", []):
+                                supports.setdefault(index, []).append(segment)
+                        for index, chunk in enumerate(metadata.get("groundingChunks", [])):
+                            web = chunk.get("web") or {}
+                            url = web.get("uri", "")
+                            if not isinstance(url, str):
+                                continue
+                            if url.startswith("https://vertexaisearch.cloud.google.com/grounding-api-redirect/"):
+                                try:
+                                    response = await client.get(url, follow_redirects=False)
+                                    if not response.is_redirect:
+                                        continue
+                                    url = response.headers.get("location", "")
+                                except httpx.HTTPError:
+                                    continue
+                            row = {"url": url, "title": web.get("title"),
+                                   "support": supports.get(index, [])}
+                            if individual_url(url) and web_candidate(row):
+                                result.append(row)
+                except (httpx.HTTPError, ValueError, TypeError) as exc:
+                    log.warning("Gemini search %s / %s failed (%s)", role, city, type(exc).__name__)
+        return sort_unique(result, lambda x: x.get("support"), lambda x: x.get("url"))
+
+
+job_listing_apis = [
+    JobSpyAPI(), JSearchAPI(), TavilyAPI(),
+    GreenhouseAPI(), LeverAPI(), AshbyAPI(), GeminiSearchAPI(),
+]

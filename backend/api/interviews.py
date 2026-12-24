@@ -24,7 +24,8 @@ from models.interview import (
 )
 from models.job import Job, get_job_by_id
 from models.user import User, get_user_by_id
-from services.agents import get_questioning_agent, get_scoring_agent
+from services.questioning_agent import get_questioning_agent
+from services.scoring_agent import get_scoring_agent
 from services.storage import resolve_candidate_resume_text
 
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])

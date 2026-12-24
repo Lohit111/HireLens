@@ -59,21 +59,4 @@ Phase 3: Explicitly Defer or Cut
 
 #8 Interview Reminders: Defer to last (optional). Because HireLens interviews are asynchronous/on-demand rather than scheduled calendar slots, custom snooze schedulers add background cron/notification complexity for low user value.
 
-
-
-
-
-
-
-
-ranking in employer job page
 tts
-
-
-
-
-
-
-tts
-The 3 features added are:
-2. Side-by-Side Candidate Comparison — Employers can select 2–4 candidates and compare their overall scores, per-criterion scores, AI summaries, strengths, and areas to improve on one screen.

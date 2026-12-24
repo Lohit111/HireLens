@@ -118,6 +118,24 @@ async def init_db() -> None:
         await conn.exec_driver_sql(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS additional_info TEXT"
         )
+        # Upgrade the original UUID/link table once, in this same transaction.
+        await conn.exec_driver_sql("""
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM pg_attribute
+                           WHERE attrelid = 'external_jobs'::regclass
+                             AND attname = 'id' AND NOT attisdropped) THEN
+                    ALTER TABLE external_jobs
+                        ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '',
+                        ADD COLUMN IF NOT EXISTS posted_on timestamptz NOT NULL DEFAULT now(),
+                        ADD COLUMN IF NOT EXISTS other_blob jsonb NOT NULL DEFAULT '{}',
+                        ALTER COLUMN link TYPE text,
+                        DROP COLUMN id;
+                    ALTER TABLE external_jobs DROP CONSTRAINT IF EXISTS external_jobs_link_key;
+                    ALTER TABLE external_jobs ADD PRIMARY KEY (link);
+                END IF;
+            END $$;
+        """)
 
 
 async def dispose_engine() -> None:

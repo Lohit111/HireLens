@@ -7,9 +7,18 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool
 
-from api.background import selected_candidate
 from services import worker_control as control
 from services.auto_fill_agent import adb
+
+
+def selected_candidate() -> UUID:
+    try:
+        candidate = control.candidate_id()
+    except ValueError:
+        raise HTTPException(503, "Invalid candidate configuration")
+    if not candidate:
+        raise HTTPException(503, "No candidate configured")
+    return candidate
 
 
 def local_request(request: Request):

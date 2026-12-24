@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.user import get_candidates_with_resumes
 from models.job import get_job_by_id
-from services.agents import get_matcher_agent
-from services.storage import get_storage_service, resolve_candidate_resume_text
+from .agent import get_matcher_agent
+from services.storage import resolve_candidate_resume_text
 from services.notifications import send_notification_to_candidate
 
 
@@ -49,7 +49,6 @@ class MatcherService:
 
             print(f"[MATCHER] Initializing matcher agent...")
             matcher_agent = get_matcher_agent()
-            storage_service = get_storage_service()
 
             matches = []
             matched_count = 0

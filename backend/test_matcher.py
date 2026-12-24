@@ -92,7 +92,7 @@ async def test_matcher_agent():
     }
 
     # Test matcher agent
-    from services.agents import get_matcher_agent
+    from services.matcher_agent import get_matcher_agent
 
     matcher = get_matcher_agent()
 

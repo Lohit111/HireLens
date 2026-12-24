@@ -100,7 +100,7 @@ or submission retry occurs.
 - [Runner](services/auto-fill-agent/runner.py) manages the lock and task lifetime.
 - [Decision loop](services/auto-fill-agent/autofill.py) validates Gemini actions.
 - [ADB utilities](services/auto-fill-agent/adb.py) handle screenshots, package checks and input.
-- [Discovery](services/discovery-agent/discovery.py) remains independent.
+- [Job exploration](services/job_explorer_agent/runner.py) remains independent.
 - The underscore-named Python modules expose the two hyphenated directories
   as importable packages. Both agents reuse the existing candidate loader
   and Gemini configuration.

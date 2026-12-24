@@ -17,6 +17,17 @@
 }
 ```
 
+### External job
+
+The shared `external_jobs` table has four columns.
+
+| Column | PostgreSQL type | Meaning |
+|---|---|---|
+| link | text primary key | Application or posting URL |
+| description | text not null | Listing description, empty when unavailable |
+| posted_on | timestamptz not null | Source publication time, defaults to now() |
+| other_blob | jsonb not null | String metadata including source, defaults to {} |
+
 ### Job
 
 ```

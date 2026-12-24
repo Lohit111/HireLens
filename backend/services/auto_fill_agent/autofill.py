@@ -9,7 +9,7 @@ from time import perf_counter
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from services.agent_graphs.llm import get_gemini_chat_model
+from services.llm import get_gemini_chat_model
 from services.candidate import load_candidate
 from . import adb
 

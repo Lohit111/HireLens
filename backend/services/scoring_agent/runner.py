@@ -11,7 +11,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
-from services.agent_graphs.llm import get_gemini_chat_model
+from services.llm import get_gemini_chat_model
 
 logger = logging.getLogger(__name__)
 

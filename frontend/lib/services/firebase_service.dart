@@ -3,13 +3,24 @@ import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FirebaseService {
   static final FirebaseService _instance = FirebaseService._internal();
   factory FirebaseService() => _instance;
   FirebaseService._internal();
 
-  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  final _prefs = SharedPreferencesAsync();
+
+  Future<bool> get notificationsEnabled async {
+    return await _prefs.getBool('notifications_enabled') ?? true;
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    await _prefs.setBool('notifications_enabled', enabled);
+  }
+
+  late final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   final _notifications = FlutterLocalNotificationsPlugin();
   static const _channel = AndroidNotificationChannel(
     'hirelens_alerts',
@@ -62,6 +73,8 @@ class FirebaseService {
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
+    if (!await notificationsEnabled) return;
+
     final title = message.notification?.title ??
         message.data['title']?.toString() ??
         'HireLens';

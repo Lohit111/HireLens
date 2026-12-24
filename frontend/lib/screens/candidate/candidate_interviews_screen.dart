@@ -2,7 +2,7 @@ import 'package:hirelens/models/interview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hirelens/providers/interview_provider.dart';
-import 'package:hirelens/screens/candidate/interview_details_screen.dart';
+import 'package:hirelens/screens/candidate/candidate_interview_details_screen.dart';
 
 class CandidateInterviewsScreen extends ConsumerStatefulWidget {
   final String userId;

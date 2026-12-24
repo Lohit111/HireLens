@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hirelens/providers/user_provider.dart';
 import 'package:hirelens/services/file_picker_service.dart';
-import 'autofill_details_screen.dart';
+import 'profile_voluntary_details_screen.dart';
 
 class CandidateProfileScreen extends ConsumerStatefulWidget {
   const CandidateProfileScreen({super.key, required this.actions});

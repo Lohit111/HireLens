@@ -18,7 +18,7 @@ from api.matcher import router as matcher_router
 from api.background import router as background_router
 from api.autofill import router as autofill_router
 from services.auto_fill_agent.runner import autofill_runtime
-from services.discovery_agent.background import background_workers
+from services.job_explorer_agent.runner import background_workers
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)

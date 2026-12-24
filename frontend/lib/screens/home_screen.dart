@@ -7,6 +7,7 @@ import 'package:hirelens/screens/candidate/candidate_profile_screen.dart';
 import 'package:hirelens/screens/candidate/external_jobs.dart';
 import 'package:hirelens/screens/employer/employer_dashboard_screen.dart';
 import 'package:hirelens/screens/employer/employer_profile_screen.dart';
+import 'package:hirelens/services/firebase_service.dart';
 import 'employer/employer_jobs_screen.dart';
 import 'login_screen.dart';
 
@@ -21,7 +22,18 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _selectedTab = 0;
-  bool _pushNotificationsEnabled = true;
+  bool? _pushNotificationsEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNotificationPreference();
+  }
+
+  Future<void> _loadNotificationPreference() async {
+    final enabled = await FirebaseService().notificationsEnabled;
+    if (mounted) setState(() => _pushNotificationsEnabled = enabled);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,19 +50,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: SwitchListTile(
             title: const Text('Push Notifications'),
             subtitle: const Text('Receive job alerts and interview updates'),
-            value: _pushNotificationsEnabled,
-            onChanged: (value) {
-              setState(() => _pushNotificationsEnabled = value);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    value
-                        ? 'Push notifications enabled'
-                        : 'Push notifications disabled',
-                  ),
-                ),
-              );
-            },
+            value: _pushNotificationsEnabled ?? true,
+            onChanged:
+                _pushNotificationsEnabled == null
+                    ? null
+                    : (value) async {
+                      await FirebaseService().setNotificationsEnabled(value);
+                      if (!mounted) return;
+                      setState(() => _pushNotificationsEnabled = value);
+                    },
           ),
         ),
         ListTile(

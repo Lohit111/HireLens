@@ -11,6 +11,8 @@ import 'package:hirelens/screens/candidate/external_jobs.dart';
 import 'package:hirelens/screens/candidate/candidate_interviews_screen.dart';
 import 'package:hirelens/services/network_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _Client extends Fake implements NetworkClient {
   int refreshes = 0;
@@ -82,9 +84,19 @@ class _Client extends Fake implements NetworkClient {
 }
 
 void main() {
+  setUpAll(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  setUp(() async {
+    await SharedPreferencesAsync().clear();
+  });
+
   testWidgets('candidate tabs open jobs, interviews, explore and profile', (
     tester,
   ) async {
+    await SharedPreferencesAsync().setBool('notifications_enabled', false);
     SharedPreferences.setMockInitialValues({'user_email': 'me@example.com'});
     await tester.pumpWidget(
       ProviderScope(
@@ -115,6 +127,13 @@ void main() {
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     expect(find.text('Upload Resume'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(
+      await SharedPreferencesAsync().getBool('notifications_enabled'),
+      isTrue,
+    );
   });
 
   testWidgets('employer jobs, stats and profile actions have separate tabs', (
@@ -154,6 +173,10 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(
+      await SharedPreferencesAsync().getBool('notifications_enabled'),
+      isFalse,
+    );
     await tester.tap(find.text('Logout'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomNavigationBar), findsNothing);

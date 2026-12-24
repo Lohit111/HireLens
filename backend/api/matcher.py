@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.database import get_db
-from services.matcher_service import get_matcher_service
+from services.matcher_agent.runner import get_matcher_service
 
 router = APIRouter(prefix="/api/matcher", tags=["matcher"])
 

@@ -36,7 +36,9 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'HireLens',
       debugShowCheckedModeBanner: false,
-      builder: (context, child) => SafeArea(child: child!),
+      builder:
+          (context, child) =>
+              ColoredBox(color: Colors.white, child: SafeArea(child: child!)),
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         useMaterial3: true,

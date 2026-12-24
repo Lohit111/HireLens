@@ -16,7 +16,7 @@ from models.job import (
     update_job,
     set_job_active_status,
 )
-from services.matcher_service import get_matcher_service
+from services.matcher_agent.runner import get_matcher_service
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
