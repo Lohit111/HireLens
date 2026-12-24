@@ -97,8 +97,13 @@ def csv_env(name, default=""):
 
 def int_env(name, default, minimum=1, maximum=1000000):
     try:
-        return max(minimum, min(maximum, int(os.getenv(name, default))))
+        raw = int(os.getenv(name, default))
+        value = max(minimum, min(maximum, raw))
+        if value != raw:
+            log.warning("%s outside limits, using %d", name, value)
+        return value
     except (ValueError, TypeError):
+        log.warning("%s invalid integer, using %d", name, default)
         return default
 
 
@@ -171,11 +176,16 @@ def records(payload):
 def sort_unique(rows, location, link):
     result = []
     seen = set()
+    missing = 0
     for row in sorted(rows, key=lambda x: location_priority(location(x))):
         key = link(row)
-        if key and key not in seen:
+        if not key:
+            missing += 1
+        elif key not in seen:
             seen.add(key)
             result.append(row)
+    log.info("Location priority and URL deduplication candidates=%d missing_link=%d duplicates=%d retained=%d",
+             len(rows), missing, len(rows) - missing - len(result), len(result))
     return result
 
 
@@ -187,6 +197,7 @@ async def fetch(url, *, params=None, headers=None, body=None, client=None):
         "POST" if body is not None else "GET", url,
         params=params, headers=headers, json=body,
     )
+    log.info("HTTP host=%s status=%d", urlsplit(url).hostname, response.status_code)
     response.raise_for_status()
     return response.json()
 
@@ -199,13 +210,19 @@ class ListingAPI:
         self.next_run = 0.0
         self.query_index = 0
 
-    def ready(self):
+    def ready(self, configured=True, setting=""):
         """Skip until this source's own polling interval has elapsed."""
+        source = type(self).__name__
+        if not configured:
+            log.info("%s disabled or missing configuration (%s)", source, setting)
+            return False
         now = monotonic()
         if now < self.next_run:
+            log.info("%s cooldown remaining=%.1fs", source, self.next_run - now)
             return False
         seconds = int_env(self.interval_env, self.interval, minimum=0) if self.interval_env else self.interval
         self.next_run = now + seconds
+        log.info("%s polling interval=%ds", source, seconds)
         return True
 
     def searches(self, count):
@@ -213,7 +230,11 @@ class ListingAPI:
         locations = csv_env("JOB_SEARCH_LOCATIONS", DEFAULT_LOCATIONS)
         # Rotate both dimensions. Insert nationwide searches regularly so jobs
         # outside the preferred cities are also discoverable.
+        source = type(self).__name__
+        log.info("%s queries=%d roles=%d locations=%d start_index=%d",
+                 source, count, len(roles), len(locations), self.query_index)
         if not roles or not locations:
+            log.warning("%s empty JOB_SEARCH_ROLES or JOB_SEARCH_LOCATIONS", source)
             return
         cities = [city for city in locations if city.lower() != "india"]
         if "india" in {city.lower() for city in locations} and cities:
@@ -227,6 +248,7 @@ class ListingAPI:
                     role = roles[j % len(roles)]
                     city = "India"
                 self.query_index = (i + 1) % (2 * len(roles) * len(cities))
+                log.info("%s search role=%r location=%r", source, role, city)
                 yield role, city
         else:
             for _ in range(count):
@@ -234,6 +256,7 @@ class ListingAPI:
                 role = roles[i % len(roles)]
                 city = locations[(i % len(roles) + i // len(roles)) % len(locations)]
                 self.query_index = (i + 1) % (len(roles) * len(locations))
+                log.info("%s search role=%r location=%r", source, role, city)
                 yield role, city
 
     async def run(self) -> list | None:
@@ -264,24 +287,33 @@ class BoardAPI(ListingAPI):
 
     async def run(self):
         boards = csv_env(self.boards, self.default)
-        if not boards or not self.ready():
+        if not self.ready(boards, self.boards):
             return None
         listings = []
         async with httpx.AsyncClient(timeout=60) as client:
-            for board in boards:
+            for index, board in enumerate(boards, 1):
                 if not re.fullmatch(r"[\w.-]+", board) or board in {".", ".."}:
+                    log.warning("%s invalid board at position %d", self.boards, index)
                     continue
+                log.info("%s board %d/%d %s", type(self).__name__, index, len(boards), board)
                 try:
                     payload = await self.jobs(board, client) # type: ignore
                     rows = records(payload.get("jobs", []) if isinstance(payload, dict) else payload)
+                    hidden = nontech = outside = missing = kept = 0
                     for row in rows:
                         if row.get("isListed") is False:
-                            continue
-                        if (technical(self.title(row), self.department(row))
-                                and india_location(self.location(row), row.get("country"))
-                                and self.link(row)):
+                            hidden += 1
+                        elif not technical(self.title(row), self.department(row)):
+                            nontech += 1
+                        elif not india_location(self.location(row), row.get("country")):
+                            outside += 1
+                        elif not self.link(row):
+                            missing += 1
+                        else:
                             listings.append({"board": board, "record": row})
-                    log.info("%s fetched %s (%d raw jobs)", type(self).__name__, board, len(rows))
+                            kept += 1
+                    log.info("%s %s raw=%d hidden=%d nontech=%d outside_india=%d missing_link=%d kept=%d",
+                             type(self).__name__, board, len(rows), hidden, nontech, outside, missing, kept)
                 except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                     log.warning("%s board %s failed (%s)", type(self).__name__, board, type(exc).__name__)
                 await asyncio.sleep(0.5)
@@ -330,7 +362,7 @@ class JobSpyAPI(ListingAPI):
     interval_env = "JOBSPY_INTERVAL_SECONDS"
 
     async def run(self):
-        if not enabled("JOBSPY_ENABLED") or not self.ready():
+        if not self.ready(enabled("JOBSPY_ENABLED"), "JOBSPY_ENABLED"):
             return None
         from jobspy import scrape_jobs
 
@@ -339,7 +371,9 @@ class JobSpyAPI(ListingAPI):
             try:
                 sites = csv_env("JOBSPY_SITES", "indeed,linkedin,naukri")
                 if not sites:
+                    log.warning("JobSpy empty JOBSPY_SITES")
                     return []
+                log.info("JobSpy sites=%r", sites)
                 frame = await asyncio.to_thread(
                     scrape_jobs,
                     site_name=sites,
@@ -352,9 +386,11 @@ class JobSpyAPI(ListingAPI):
                     linkedin_fetch_description=enabled("JOBSPY_LINKEDIN_DESCRIPTION"),
                 )
                 rows = frame.astype(object).where(frame.notna(), None).to_dict("records")
+                before = len(result)
                 result.extend(row for row in rows
                               if technical(row.get("title"))
                               and india_location(row.get("location"), row.get("country")))
+                log.info("JobSpy raw=%d kept=%d", len(rows), len(result) - before)
             except Exception as exc:
                 log.warning("JobSpy %s / %s failed (%s)", role, city, type(exc).__name__)
             await asyncio.sleep(1)
@@ -368,7 +404,7 @@ class JSearchAPI(ListingAPI):
 
     async def run(self):
         key = os.getenv("JSEARCH_API_KEY")
-        if not key or not self.ready():
+        if not self.ready(key, "JSEARCH_API_KEY"):
             return None
         result = []
         for role, city in self.searches(int_env("JSEARCH_QUERIES_PER_RUN", 1, maximum=20)):
@@ -385,8 +421,10 @@ class JSearchAPI(ListingAPI):
                 )
                 values = data.get("data") or {}
                 rows = records(values.get("jobs", []) if isinstance(values, dict) else values)
+                before = len(result)
                 result.extend(row for row in rows if technical(row.get("job_title"))
                               and india_location(jsearch_location(row), row.get("job_country")))
+                log.info("JSearch raw=%d kept=%d", len(rows), len(result) - before)
             except (httpx.HTTPError, ValueError, TypeError) as exc:
                 log.warning("JSearch %s / %s failed (%s)", role, city, type(exc).__name__)
         return sort_unique(result, jsearch_location, lambda x: x.get("job_apply_link") or x.get("job_google_link"))
@@ -430,7 +468,7 @@ class TavilyAPI(ListingAPI):
 
     async def run(self):
         key = os.getenv("TAVILY_API_KEY")
-        if not key or not self.ready():
+        if not self.ready(key, "TAVILY_API_KEY"):
             return None
         result = []
         for role, city in self.searches(int_env("TAVILY_QUERIES_PER_RUN", 2, maximum=20)):
@@ -446,8 +484,11 @@ class TavilyAPI(ListingAPI):
                         "include_domains": ATS_DOMAINS,
                     },
                 )
-                result.extend(row for row in records(data.get("results", []))
+                rows = records(data.get("results", []))
+                before = len(result)
+                result.extend(row for row in rows
                               if individual_url(row.get("url")) and web_candidate(row))
+                log.info("Tavily raw=%d kept=%d", len(rows), len(result) - before)
             except (httpx.HTTPError, ValueError, TypeError) as exc:
                 log.warning("Tavily %s / %s failed (%s)", role, city, type(exc).__name__)
         return sort_unique(result, lambda x: x.get("content"), lambda x: x.get("url"))
@@ -459,7 +500,8 @@ class GeminiSearchAPI(ListingAPI):
 
     async def run(self):
         key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
-        if not key or not enabled("GEMINI_SEARCH_ENABLED") or not self.ready():
+        if not self.ready(key and enabled("GEMINI_SEARCH_ENABLED"),
+                          "GEMINI_SEARCH_ENABLED" if key else "GOOGLE_API_KEY or GEMINI_API_KEY"):
             return None
         model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
         result = []
@@ -484,6 +526,8 @@ Do not invent job openings or URLs. If no matching results exist, say so.
                               "tools": [{"google_search": {}}]},
                         client=client,
                     )
+                    before = len(result)
+                    chunks = redirects_failed = 0
                     for candidate in data.get("candidates", []):
                         metadata = candidate.get("groundingMetadata") or {}
                         supports = {}
@@ -492,6 +536,7 @@ Do not invent job openings or URLs. If no matching results exist, say so.
                             for index in item.get("groundingChunkIndices", []):
                                 supports.setdefault(index, []).append(segment)
                         for index, chunk in enumerate(metadata.get("groundingChunks", [])):
+                            chunks += 1
                             web = chunk.get("web") or {}
                             url = web.get("uri", "")
                             if not isinstance(url, str):
@@ -500,14 +545,18 @@ Do not invent job openings or URLs. If no matching results exist, say so.
                                 try:
                                     response = await client.get(url, follow_redirects=False)
                                     if not response.is_redirect:
+                                        redirects_failed += 1
                                         continue
                                     url = response.headers.get("location", "")
                                 except httpx.HTTPError:
+                                    redirects_failed += 1
                                     continue
                             row = {"url": url, "title": web.get("title"),
                                    "support": supports.get(index, [])}
                             if individual_url(url) and web_candidate(row):
                                 result.append(row)
+                    log.info("Gemini search chunks=%d redirect_failures=%d kept=%d",
+                             chunks, redirects_failed, len(result) - before)
                 except (httpx.HTTPError, ValueError, TypeError) as exc:
                     log.warning("Gemini search %s / %s failed (%s)", role, city, type(exc).__name__)
         return sort_unique(result, lambda x: x.get("support"), lambda x: x.get("url"))

@@ -1,4 +1,4 @@
-"""Local control files and process locks shared by the backend workers."""
+"""Local control files and process locks for the standalone autofill worker."""
 
 import json
 import os

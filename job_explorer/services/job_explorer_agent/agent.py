@@ -50,6 +50,7 @@ async def extract_listings(records):
         return []
     model = get_gemini_chat_model(temperature=0).with_structured_output(Listings)
     encoded = [json.dumps(record, ensure_ascii=False, default=str) for record in records]
+    log.info("Gemini request records=%d characters=%d", len(encoded), sum(map(len, encoded)))
     result = await model.ainvoke([
         ("system", _PROMPT),
         ("human", "[" + ",".join(encoded) + "]"),
@@ -57,21 +58,25 @@ async def extract_listings(records):
     output = Listings.model_validate(result)
 
     listings = []
+    invalid_index = unmatched = undated = 0
     for job in output.jobs:
         if not 0 <= job.record_index < len(encoded):
+            invalid_index += 1
             continue
         # Require an exact source value, not a generated URL or substring.
         if json.dumps(job.link, ensure_ascii=False) not in encoded[job.record_index]:
+            unmatched += 1
             continue
         try:
             date = _timestamp.validate_python(job.posted_on)
             if date.tzinfo is None:
                 date = date.replace(tzinfo=timezone.utc)
         except ValidationError:
+            undated += 1
             date = None
         metadata = {item.key: item.value for item in job.other_blob}
         listings.append((job.link, date, job.description.strip(), metadata))
-    if len(output.jobs) != len(listings):
-        log.warning("Rejected %d Gemini listings with invalid record indexes or unmatched links",
-                    len(output.jobs) - len(listings))
+    report = log.warning if invalid_index or unmatched else log.info
+    report("Gemini returned=%d accepted=%d invalid_index=%d unmatched_url=%d undated=%d",
+           len(output.jobs), len(listings), invalid_index, unmatched, undated)
     return listings

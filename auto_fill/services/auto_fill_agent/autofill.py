@@ -85,7 +85,7 @@ async def decide(model, profile, image, previous):
 
 
 async def run(candidate, serial, package, allow_submit, max_steps, check, progress):
-    profile = await load_candidate(candidate, for_autofill=True)
+    profile = await load_candidate(candidate)
     if not profile:
         raise adb.Stop("candidate_missing")
     logger.info("Candidate loaded resume_present=%s", bool(profile.get("resume")))

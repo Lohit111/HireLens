@@ -1,0 +1,92 @@
+# Job Explorer
+
+Run from this directory with Python 3.12 and PostgreSQL. The explorer has its
+own configuration and creates only the external_jobs table if missing.
+Point DATABASE_URL at the same database as the backend to share listings.
+For a legacy UUID schema, run the backend migration before starting imports.
+
+```powershell
+uv venv --python 3.12
+uv pip install -r requirements.txt
+Copy-Item .env.example .env -NoClobber
+```
+
+## Run
+
+For cron or Windows Task Scheduler, run one pass every three minutes.
+Use absolute paths to the virtual environment's Python and main.py if the
+scheduler runs outside this directory. Prevent overlapping invocations.
+
+```powershell
+.\.venv\Scripts\python.exe main.py --once
+```
+
+Example Linux crontab entry for an installation in /opt/job_explorer
+
+```cron
+*/3 * * * * cd /opt/job_explorer && flock -n .venv/explorer.lock .venv/bin/python main.py --once
+```
+
+Each invocation checks due sources and exits. The worker saves cooldowns
+and query positions in .cron-state.json beside main.py. The first invocation
+checks all enabled sources. The scheduler needs write access to this directory.
+
+For continuous operation without an external scheduler, run a single process
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+This mode checks sources immediately, then waits 180 seconds after each cycle.
+It keeps cooldowns and query positions in memory. Use only one mode at a time.
+Each source starts its cooldown before fetching, even if the request fails.
+INFO logs show query and board progress, filtering, Gemini validation and upserts.
+
+## Configure sources
+
+Set `GOOGLE_API_KEY` or `GEMINI_API_KEY` in `backend/.env` for extraction
+from **all** sources. The shared model uses `GEMINI_MODEL`. The separate
+`GEMINI_SEARCH_ENABLED` switch only controls Google Search as a listing source.
+Each nonempty source sends its full list of records in one Gemini extraction
+request, including records seen on previous cycles. These calls can consume
+paid credits. If the input or response exceeds model limits, extraction can
+fail for the entire source.
+
+Set source options using [.env.example](.env.example). Board lists
+are comma-separated slugs. An empty list disables the board source.
+
+| Source | Configuration |
+|---|---|
+| [Lever](https://github.com/lever/postings-api) | `LEVER_BOARDS` defaults to `palantir,spotify` |
+| [Greenhouse](https://docs.greenhouse.io/job-board) | `GREENHOUSE_BOARDS` |
+| [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) | `ASHBY_BOARDS` |
+
+The remaining sources rotate comma-separated `JOB_SEARCH_ROLES` and
+`JOB_SEARCH_LOCATIONS`. Omit both for built-in defaults. Including India
+alongside cities alternates city and nationwide queries. Each source has its
+own query position and per-run limit.
+
+| Source | Additional settings |
+|---|---|
+| [JobSpy](https://github.com/speedyapply/JobSpy) | Install optional `python-jobspy` and set `JOBSPY_ENABLED=true` |
+| [JSearch](https://www.openwebninja.com/api/jsearch/docs) | `JSEARCH_API_KEY` for OpenWeb Ninja |
+| [Tavily](https://docs.tavily.com/documentation/api-reference/endpoint/search) | `TAVILY_API_KEY` |
+| [Gemini](https://ai.google.dev/gemini-api/docs/google-search) | `GEMINI_SEARCH_ENABLED=true` and `GOOGLE_API_KEY` or `GEMINI_API_KEY` |
+
+Tavily and Gemini search for individual postings using web results.
+Descriptions from search may be snippets.
+
+## Storage and extension
+
+New imports update existing descriptions and metadata by link. A missing date
+uses the database default on insert and preserves the existing date on update.
+Jobs absent from later results remain in the table.
+
+To add a source, implement an async `run()` returning a list of raw records
+and append an instance to `job_listing_apis`. Keep request credentials out of
+the records. The [extraction agent](services/job_explorer_agent/agent.py)
+asks Gemini to identify the application link, date, description and string
+metadata. It rejects links absent from the corresponding input and leaves
+uncertain dates to the database default. Failed requests are logged and skipped.
+Each source's validated results are deduplicated by URL and saved in one upsert.
+Review extraction quality when a provider changes its response format.

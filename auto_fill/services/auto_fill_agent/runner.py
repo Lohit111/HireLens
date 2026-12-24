@@ -2,8 +2,6 @@
 
 import asyncio
 import logging
-import os
-from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from services import worker_control as control
@@ -100,15 +98,7 @@ async def poll_chrome(runner, candidate):
             await asyncio.sleep(4)
 
 
-async def watch_chrome(runner):
-    if os.getenv("HIRELENS_AUTO_CHROME", "true").lower() != "true":
-        return
-    try:
-        candidate = control.candidate_id()
-    except ValueError:
-        return
-    if not candidate:
-        return
+async def watch_chrome(runner, candidate):
     control.ROOT.mkdir(parents=True, exist_ok=True)
     while True:
         with (control.ROOT / "chrome-monitor.lock").open("a+b") as handle:
@@ -118,18 +108,3 @@ async def watch_chrome(runner):
                 await asyncio.sleep(2)
                 continue
             await poll_chrome(runner, candidate)
-
-
-@asynccontextmanager
-async def autofill_runtime(app):
-    runner = Runner()
-    app.state.autofill = runner
-    monitor = asyncio.create_task(watch_chrome(runner), name="chrome-monitor")
-    try:
-        yield
-    finally:
-        monitor.cancel()
-        await asyncio.gather(monitor, return_exceptions=True)
-        if runner.task:
-            runner.task.cancel()
-            await asyncio.gather(runner.task, return_exceptions=True)
