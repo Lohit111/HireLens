@@ -15,6 +15,6 @@ class ExternalJob(Base):
     posted_on: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-    other_blob: Mapped[dict[str, str]] = mapped_column(
+    other_blob: Mapped[dict[str, object]] = mapped_column(
         JSONB().with_variant(JSON(), "sqlite"), server_default="{}"
     )

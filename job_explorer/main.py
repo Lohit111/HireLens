@@ -3,12 +3,13 @@
 import argparse
 import asyncio
 import logging
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from models.database import dispose_engine, init_db
-from services.job_explorer_agent.runner import run
+from agent.runner import run
 
 ROOT = Path(__file__).resolve().parent
 
@@ -20,10 +21,21 @@ async def main(once=False):
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    log_dir = ROOT / "logs"
+    log_dir.mkdir(exist_ok=True)
+    jobs = logging.getLogger("job_explorer.jobs")
+    jobs.setLevel(logging.INFO)
+    jobs.propagate = False
+    handler = RotatingFileHandler(
+        log_dir / "jobs.log", maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
+    )
+    jobs.addHandler(handler)
     try:
         await init_db()
         await run(state_file=ROOT / ".cron-state.json" if once else None)
     finally:
+        jobs.removeHandler(handler)
+        handler.close()
         await dispose_engine()
 
 

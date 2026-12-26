@@ -3,13 +3,21 @@
 import json
 import logging
 from datetime import datetime, timezone
+from typing import NamedTuple
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from services.llm import get_gemini_chat_model
+from agent.llm import get_gemini_chat_model
 
 log = logging.getLogger(__name__)
 _timestamp = TypeAdapter(datetime)
+
+
+class JobListing(NamedTuple):
+    link: str
+    posted_on: datetime | None
+    description: str
+    other_blob: dict[str, object]
 
 
 class Attribute(BaseModel):
@@ -45,7 +53,7 @@ Omit unsupported facts, credentials, tracking data and duplicate fields.
 Return an empty jobs list when there are no individual postings."""
 
 
-async def extract_listings(records):
+async def extract_listings(records) -> list[JobListing]:
     if not records:
         return []
     model = get_gemini_chat_model(temperature=0).with_structured_output(Listings)
@@ -75,7 +83,7 @@ async def extract_listings(records):
             undated += 1
             date = None
         metadata = {item.key: item.value for item in job.other_blob}
-        listings.append((job.link, date, job.description.strip(), metadata))
+        listings.append(JobListing(job.link, date, job.description.strip(), metadata))
     report = log.warning if invalid_index or unmatched else log.info
     report("Gemini returned=%d accepted=%d invalid_index=%d unmatched_url=%d undated=%d",
            len(output.jobs), len(listings), invalid_index, unmatched, undated)

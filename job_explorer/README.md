@@ -41,13 +41,23 @@ This mode checks sources immediately, then waits 180 seconds after each cycle.
 It keeps cooldowns and query positions in memory. Use only one mode at a time.
 Each source starts its cooldown before fetching, even if the request fails.
 INFO logs show query and board progress, filtering, Gemini validation and upserts.
+Each run appends one JSON line per structured listing to `logs/jobs.log`
+before database deduplication and upsert. Entries include the fetch time,
+source, title, company, location, posting date, description and URL without
+query parameters or fragments. The log rotates at 5 MiB with three backups.
 
 ## Configure sources
 
-Set `GOOGLE_API_KEY` or `GEMINI_API_KEY` in `backend/.env` for extraction
-from **all** sources. The shared model uses `GEMINI_MODEL`. The separate
+The [GitHub internship tracker](https://github.com/Sarthzk/internship-tracker)
+imports open listings with URLs directly every two hours. Set
+`GITHUB_INTERNSHIP_ENABLED=false` to disable it or change
+`GITHUB_INTERNSHIP_INTERVAL_SECONDS`. Missing descriptions use the title,
+company and locations. The feed's source is saved as `original_source`.
+
+Set `GOOGLE_API_KEY` or `GEMINI_API_KEY` in `job_explorer/.env` for extraction
+from the other sources. The shared model uses `GEMINI_MODEL`. The separate
 `GEMINI_SEARCH_ENABLED` switch only controls Google Search as a listing source.
-Each nonempty source sends its full list of records in one Gemini extraction
+Each nonempty Gemini-based source sends its full list of records in one extraction
 request, including records seen on previous cycles. These calls can consume
 paid credits. If the input or response exceeds model limits, extraction can
 fail for the entire source.
@@ -82,9 +92,13 @@ New imports update existing descriptions and metadata by link. A missing date
 uses the database default on insert and preserves the existing date on update.
 Jobs absent from later results remain in the table.
 
-To add a source, implement an async `run()` returning a list of raw records
-and append an instance to `job_listing_apis`. Keep request credentials out of
-the records. The [extraction agent](services/job_explorer_agent/agent.py)
+Register new sources in [job_listing_apis](agent/listing_apis.py).
+For raw data, subclass `GeminiListingAPI` and implement `fetch_records()`.
+Its shared `run()` handles extraction. For structured feeds, subclass
+`ListingAPI` and implement `run()` directly. Both return a list of
+`JobListing(link, posted_on, description, other_blob)`, an empty list when
+there are no matches, or `None` when skipped. Keep credentials out of
+the records. The [extraction agent](agent/agent.py)
 asks Gemini to identify the application link, date, description and string
 metadata. It rejects links absent from the corresponding input and leaves
 uncertain dates to the database default. Failed requests are logged and skipped.

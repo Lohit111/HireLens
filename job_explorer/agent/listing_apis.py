@@ -1,13 +1,16 @@
-"""Fetch India-based technical jobs as raw records for the explorer agent."""
+"""Collect structured job listings from external sources."""
 
 import asyncio
 import logging
 import os
 import re
+from datetime import datetime, timezone
 from time import monotonic
 from urllib.parse import urlsplit
 
 import httpx
+
+from agent.agent import JobListing, extract_listings
 
 log = logging.getLogger(__name__)
 
@@ -259,11 +262,25 @@ class ListingAPI:
                 log.info("%s search role=%r location=%r", source, role, city)
                 yield role, city
 
-    async def run(self) -> list | None:
+    async def run(self) -> list[JobListing] | None:
+        """Return ready-to-save listings, or None when polling is skipped."""
         raise NotImplementedError
 
 
-class BoardAPI(ListingAPI):
+class GeminiListingAPI(ListingAPI):
+    async def run(self) -> list[JobListing] | None:
+        rows = await self.fetch_records()
+        if rows is None:
+            return None
+        if not rows:
+            return []
+        return await extract_listings(rows)
+
+    async def fetch_records(self) -> list[dict] | None:
+        raise NotImplementedError
+
+
+class BoardAPI(GeminiListingAPI):
     boards: str
     default = ""
 
@@ -285,7 +302,7 @@ class BoardAPI(ListingAPI):
     def link(self, row):
         return row.get("applyUrl") or row.get("absolute_url") or row.get("jobUrl") or row.get("hostedUrl")
 
-    async def run(self):
+    async def fetch_records(self):
         boards = csv_env(self.boards, self.default)
         if not self.ready(boards, self.boards):
             return None
@@ -357,11 +374,11 @@ class AshbyAPI(BoardAPI):
         )
 
 
-class JobSpyAPI(ListingAPI):
+class JobSpyAPI(GeminiListingAPI):
     interval = 3600
     interval_env = "JOBSPY_INTERVAL_SECONDS"
 
-    async def run(self):
+    async def fetch_records(self):
         if not self.ready(enabled("JOBSPY_ENABLED"), "JOBSPY_ENABLED"):
             return None
         from jobspy import scrape_jobs
@@ -398,11 +415,11 @@ class JobSpyAPI(ListingAPI):
                            lambda x: x.get("job_url_direct") or x.get("job_url"))
 
 
-class JSearchAPI(ListingAPI):
+class JSearchAPI(GeminiListingAPI):
     interval = 21600
     interval_env = "JSEARCH_INTERVAL_SECONDS"
 
-    async def run(self):
+    async def fetch_records(self):
         key = os.getenv("JSEARCH_API_KEY")
         if not self.ready(key, "JSEARCH_API_KEY"):
             return None
@@ -462,11 +479,11 @@ def individual_url(url):
     return bool(segments)
 
 
-class TavilyAPI(ListingAPI):
+class TavilyAPI(GeminiListingAPI):
     interval = 7200
     interval_env = "TAVILY_INTERVAL_SECONDS"
 
-    async def run(self):
+    async def fetch_records(self):
         key = os.getenv("TAVILY_API_KEY")
         if not self.ready(key, "TAVILY_API_KEY"):
             return None
@@ -494,11 +511,11 @@ class TavilyAPI(ListingAPI):
         return sort_unique(result, lambda x: x.get("content"), lambda x: x.get("url"))
 
 
-class GeminiSearchAPI(ListingAPI):
+class GeminiSearchAPI(GeminiListingAPI):
     interval = 7200
     interval_env = "GEMINI_SEARCH_INTERVAL_SECONDS"
 
-    async def run(self):
+    async def fetch_records(self):
         key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
         if not self.ready(key and enabled("GEMINI_SEARCH_ENABLED"),
                           "GEMINI_SEARCH_ENABLED" if key else "GOOGLE_API_KEY or GEMINI_API_KEY"):
@@ -562,7 +579,48 @@ Do not invent job openings or URLs. If no matching results exist, say so.
         return sort_unique(result, lambda x: x.get("support"), lambda x: x.get("url"))
 
 
+class GitHubInternshipTracker(ListingAPI):
+    URL = (
+        "https://raw.githubusercontent.com/"
+        "Sarthzk/internship-tracker/main/data/listings.json"
+    )
+    interval_env = "GITHUB_INTERNSHIP_INTERVAL_SECONDS"
+
+    async def run(self) -> list[JobListing] | None:
+        if not self.ready(enabled("GITHUB_INTERNSHIP_ENABLED", "true"), "GITHUB_INTERNSHIP_ENABLED"):
+            return None
+
+        async with httpx.AsyncClient(timeout=20) as client:
+            data = await fetch(self.URL, client=client)
+
+        listings = []
+        for job in records(data):
+            link = job.get("url")
+            if job.get("status") != "open" or not isinstance(link, str) or not link.strip():
+                continue
+
+            posted_on = None
+            if job.get("date_posted"):
+                try:
+                    posted_on = datetime.fromisoformat(job["date_posted"])
+                    if posted_on.tzinfo is None:
+                        posted_on = posted_on.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    log.warning("Ignoring invalid internship posting date")
+
+            description = job.get("description") or " - ".join(
+                text_of(job[key]) for key in ("title", "company", "locations") if job.get(key)
+            )
+            # The upsert reserves "source" for the adapter name.
+            metadata = dict(job)
+            if "source" in metadata:
+                metadata["original_source"] = metadata.pop("source")
+            listings.append(JobListing(link, posted_on, description, metadata))
+        return listings
+
+
 job_listing_apis = [
+    GitHubInternshipTracker(),
     JobSpyAPI(), JSearchAPI(), TavilyAPI(),
     GreenhouseAPI(), LeverAPI(), AshbyAPI(), GeminiSearchAPI(),
 ]

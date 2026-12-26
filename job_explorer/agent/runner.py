@@ -3,23 +3,40 @@
 import asyncio
 import json
 import logging
-import os
 from pathlib import Path
 from time import monotonic, time
+from datetime import datetime, timezone
 
 from pydantic import HttpUrl
 from sqlalchemy import case, func
 from sqlalchemy.dialects.postgresql import insert
 
 from models import database, ExternalJob
-from .agent import extract_listings
-from .listing_apis import job_listing_apis
+from agent.agent import JobListing
+from agent.listing_apis import job_listing_apis
 
 log = logging.getLogger(__name__)
+jobs_log = logging.getLogger("job_explorer.jobs")
 INTERVAL_SECONDS = 180
 
 
-async def save_db(listings, source):
+def log_fetched_jobs(source: str, listings: list[JobListing]):
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    for job in listings:
+        fields = {key.lower().replace(" ", "_"): value for key, value in job.other_blob.items()}
+        jobs_log.info(json.dumps({
+            "fetched_at": fetched_at,
+            "source": source,
+            "title": fields.get("title") or fields.get("job_title"),
+            "company": fields.get("company") or fields.get("company_name"),
+            "location": fields.get("location") or fields.get("locations"),
+            "posted_on": job.posted_on,
+            "description": job.description,
+            "link": job.link.split("?")[0].split("#")[0],
+        }, ensure_ascii=False, default=str))
+
+
+async def save_db(listings: list[JobListing], source: str) -> int:
     rows = {}
     duplicates = 0
     for link, posted_on, description, other_blob in listings:
@@ -81,8 +98,6 @@ async def run(state_file: Path | None = None):
 
     log.info("Job explorer started with %d sources", len(job_listing_apis))
 
-    if not (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")):
-        log.error("Gemini extraction requires GOOGLE_API_KEY or GEMINI_API_KEY for all sources")
     cycle = 0
     while True:
         cycle += 1
@@ -92,35 +107,23 @@ async def run(state_file: Path | None = None):
         for position, api in enumerate(job_listing_apis, 1):
             source = type(api).__name__
             started = monotonic()
-            stage = "fetch"
+            stage = "run"
             log.info("Cycle %d source %d/%d %s checking eligibility",
                      cycle, position, len(job_listing_apis), source)
 
             try:
-                records = await api.run()
+                listings = await api.run()
 
-                if records is None:
+                if listings is None:
                     skipped += 1
                     log.info("%s skipped", source)
                     continue
 
-                if not records:
-                    log.info("%s returned no records", source)
-                    continue
-
-                stage = "Gemini extraction"
-
-                log.info("%s fetched %d records in %.2fs, starting Gemini extraction",
-                         source, len(records), monotonic() - started)
-                extraction_start = monotonic()
-
-                listings = await extract_listings(records)
-
-                log.info("%s extraction accepted=%d elapsed=%.2fs", source, len(listings),
-                         monotonic() - extraction_start)
                 if not listings:
+                    log.info("%s returned no listings", source)
                     continue
 
+                log_fetched_jobs(source, listings)
                 stage = "database upsert"
                 saved = await save_db(listings, source)
                 total += saved

@@ -67,8 +67,22 @@ class _Client extends Fake implements NetworkClient {
         },
       ];
     }
-    if (endpoint == '/background/external-jobs') {
-      return ['https://example.com/${++refreshes}'];
+    if (endpoint == '/background/external-jobs?details=true') {
+      refreshes++;
+      return [
+        {
+          'link': 'https://example.com/$refreshes',
+          'description': 'Build apps',
+          'posted_on': created,
+          'other_blob': {
+            'title': 'Intern $refreshes',
+            'company': 'Example',
+            'enrichment': {
+              'skills': ['Flutter', 'Dart'],
+            },
+          },
+        },
+      ];
     }
     throw StateError(endpoint);
   }
@@ -261,16 +275,37 @@ void main() {
   testWidgets('external jobs refresh through the shared client', (
     tester,
   ) async {
+    Uri? opened;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [networkClientProvider.overrideWithValue(_Client())],
-        child: const MaterialApp(home: Scaffold(body: ExternalJobs())),
+        child: MaterialApp(
+          home: Scaffold(
+            body: ExternalJobs(
+              launch: (uri, {required mode}) async {
+                opened = uri;
+                return true;
+              },
+            ),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('https://example.com/1'), findsOneWidget);
+    expect(find.text('Intern 1'), findsOneWidget);
+    expect(find.text('Build apps'), findsOneWidget);
     await tester.tap(find.byTooltip('Refresh applications'));
     await tester.pumpAndSettle();
-    expect(find.text('https://example.com/2'), findsOneWidget);
+    await tester.tap(find.text('Intern 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Job details'), findsOneWidget);
+    expect(find.text('Flutter, Dart'), findsOneWidget);
+    expect(opened, isNull);
+    await tester.tap(find.text('Apply on external site'));
+    await tester.pumpAndSettle();
+    expect(opened.toString(), 'https://example.com/2');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Intern 2'), findsOneWidget);
   });
 }

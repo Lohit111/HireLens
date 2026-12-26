@@ -1,3 +1,5 @@
+import 'package:hirelens/models/external_job.dart';
+import 'external_job_details.dart';
 import 'package:flutter/material.dart';
 import 'package:hirelens/providers/external_jobs_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,87 +15,110 @@ class ExternalJobs extends ConsumerStatefulWidget {
 }
 
 class _ExternalJobsState extends ConsumerState<ExternalJobs> {
-  Future<void> _openLink(String link) async {
-    final uri = Uri.tryParse(link);
-    if (uri == null ||
-        !{'https', 'http'}.contains(uri.scheme) ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty) {
-      _showError('Invalid application link.');
-      return;
-    }
-    try {
-      if (await widget.launch(uri, mode: LaunchMode.externalApplication)) {
-        return;
-      }
-    } catch (_) {
-      // A missing browser can also surface as a platform exception.
-    }
-    if (mounted) {
-      _showError('Could not open the link. Check your browser settings.');
-    }
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  late Future<List<String>> _links =
+  late Future<List<ExternalJob>> _jobs =
       ref.read(externalJobsProvider).fetchExternalJobs();
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<String>>(
-    future: _links,
+  Widget build(BuildContext context) => FutureBuilder<List<ExternalJob>>(
+    future: _jobs,
     builder: (context, snapshot) {
       final loading = snapshot.connectionState != ConnectionState.done;
-      final links = snapshot.data ?? const <String>[];
-      return ListView(
-        padding: const EdgeInsets.all(16),
+      final jobs = snapshot.data ?? const <ExternalJob>[];
+      final theme = Theme.of(context);
+      return Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Explore',
-                  style: Theme.of(context).textTheme.titleMedium,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('Explore', style: theme.textTheme.headlineSmall),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Refresh applications',
-                icon: const Icon(Icons.refresh),
-                onPressed:
-                    loading
-                        ? null
-                        : () => setState(() {
-                          _links =
-                              ref
-                                  .read(externalJobsProvider)
-                                  .fetchExternalJobs();
-                        }),
-              ),
-            ],
+                IconButton(
+                  tooltip: 'Refresh applications',
+                  icon: const Icon(Icons.refresh),
+                  onPressed:
+                      loading
+                          ? null
+                          : () => setState(() {
+                            _jobs =
+                                ref
+                                    .read(externalJobsProvider)
+                                    .fetchExternalJobs();
+                          }),
+                ),
+              ],
+            ),
           ),
-          if (loading)
-            const LinearProgressIndicator()
-          else if (snapshot.hasError)
-            const Text('Could not load application links.')
-          else if (links.isEmpty)
-            const Text('No external applications yet.'),
-          for (final link in links)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              onTap: () => _openLink(link),
-              trailing: const Icon(
-                Icons.open_in_new,
-                semanticLabel: 'Open link',
-              ),
-              title: Text(
-                link,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                  decoration: TextDecoration.underline,
-                ),
+          if (loading) const LinearProgressIndicator(),
+          if (snapshot.hasError)
+            const Text('Could not load jobs. Refresh to try again.')
+          else if (!loading && jobs.isEmpty)
+            const Text('No external jobs yet.')
+          else
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                itemCount: jobs.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final job = jobs[index];
+                  return Card.outlined(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap:
+                          () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder:
+                                  (_) => ExternalJobDetails(
+                                    job: job,
+                                    launch: widget.launch,
+                                  ),
+                            ),
+                          ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    job.title,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right),
+                              ],
+                            ),
+                            if (job.subtitle.isNotEmpty)
+                              Text(
+                                job.subtitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                            Text(
+                              job.description.isEmpty
+                                  ? 'View job details'
+                                  : job.description,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
         ],
