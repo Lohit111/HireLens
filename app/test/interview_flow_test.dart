@@ -1,9 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hirelens/models/job.dart';
+import 'package:hirelens/models/user.dart';
 import 'package:hirelens/providers/network_client_provider.dart';
+import 'package:hirelens/providers/user_provider.dart';
+import 'package:hirelens/screens/candidate/candidate_job_details_screen.dart';
 import 'package:hirelens/screens/candidate/interview_screen.dart';
 import 'package:hirelens/services/network_client.dart';
+
+class _Candidate extends UserNotifier {
+  @override
+  UserState build() => UserState(
+    currentUser: User(
+      id: 'c',
+      name: 'Candidate',
+      email: 'candidate@example.org',
+      role: 'candidate',
+      resume: 'resume.pdf',
+      createdAt: DateTime(2026),
+    ),
+  );
+}
 
 class _InterviewClient extends Fake implements NetworkClient {
   final calls = <String>[];
@@ -17,6 +35,14 @@ class _InterviewClient extends Fake implements NetworkClient {
     final action = endpoint.split('/').last;
     calls.add(action);
     switch (action) {
+      case 'interviews':
+        return {
+          'id': 'i',
+          'candidate_id': 'c',
+          'job_id': 'job-123456',
+          'status': 'started',
+          'created_at': '2026-01-01T00:00:00Z',
+        };
       case 'next-question':
         return {
           'question_number': ++number,
@@ -49,6 +75,47 @@ class _InterviewClient extends Fake implements NetworkClient {
 }
 
 void main() {
+  testWidgets('starting requires confirmation before creating an interview', (
+    tester,
+  ) async {
+    final client = _InterviewClient();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          networkClientProvider.overrideWithValue(client),
+          userProvider.overrideWith(_Candidate.new),
+        ],
+        child: MaterialApp(
+          home: CandidateJobDetailsScreen(
+            job: Job(
+              id: 'job-123456',
+              employerId: 'e',
+              title: 'Developer',
+              description: 'Build apps',
+              rubric: {},
+              isActive: true,
+              createdAt: DateTime(2026),
+            ),
+            candidateId: 'c',
+            interview: null,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Start Interview'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('the interview will end'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(client.calls, isEmpty);
+    await tester.tap(find.text('Start Interview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start now'));
+    await tester.pumpAndSettle();
+    expect(client.calls, ['interviews', 'next-question']);
+    expect(find.byType(InterviewScreen), findsOneWidget);
+  });
+
   testWidgets('last answer is saved once and submission can be retried', (
     tester,
   ) async {

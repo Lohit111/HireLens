@@ -1,5 +1,6 @@
 """Firebase configuration and initialization for HireLens."""
 
+import asyncio
 import os
 import logging
 from typing import Optional
@@ -94,7 +95,7 @@ async def send_fcm_notification(
     """
     if not is_firebase_enabled():
         logger.warning(
-            f"[FIREBASE] Firebase not initialized. Cannot send notification to {fcm_token}"
+            "[FIREBASE] Firebase not initialized. Cannot send notification."
         )
         return False
     
@@ -108,14 +109,14 @@ async def send_fcm_notification(
             token=fcm_token,
         )
         
-        response = messaging.send(message)
+        response = await asyncio.to_thread(messaging.send, message)
         logger.info(
             f"[FCM] Notification sent successfully. Message ID: {response}"
         )
         return True
         
     except messaging.UnregisteredError:
-        logger.warning(f"[FCM] FCM token is unregistered: {fcm_token}")
+        logger.warning("[FCM] FCM token is unregistered")
         return False
     except Exception as e:
         logger.error(f"[FCM] Failed to send notification: {e}")

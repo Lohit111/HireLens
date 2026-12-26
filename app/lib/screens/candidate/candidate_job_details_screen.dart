@@ -49,6 +49,28 @@ class _CandidateJobDetailsScreenState
       return;
     }
 
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => AlertDialog(
+            title: const Text('Ready to start?'),
+            content: const Text(
+              'If you leave before finishing, the interview will end and you will not be able to resume it.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Start now'),
+              ),
+            ],
+          ),
+    );
+    if (!mounted || confirmed != true) return;
+
     setState(() => _starting = true);
     try {
       final interviewData = ref.read(interviewProvider);

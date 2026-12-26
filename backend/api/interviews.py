@@ -1,6 +1,5 @@
 """Interview API endpoints with adaptive questioning and scoring."""
 
-import logging
 from typing import Optional
 import uuid
 
@@ -19,17 +18,15 @@ from models.interview import (
     get_interviews_by_candidate,
     update_conversation,
     update_interview_status,
-    update_interview_evaluation,
     get_ranked_interviews_by_job,
 )
 from models.job import Job, get_job_by_id
 from models.user import User, get_user_by_id
 from services.questioning_agent import get_questioning_agent
-from services.scoring_agent import get_scoring_agent
+from services.scoring_agent.worker import score_pending_interview
 from services.storage import resolve_candidate_resume_text
 
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])
-logger = logging.getLogger(__name__)
 
 
 # Pydantic models
@@ -421,13 +418,7 @@ async def submit_interview(
     await update_interview_status(db, interview_id, InterviewStatus.PROCESSING)
     await db.commit()
 
-    # Schedule background task to score the interview
-    background_tasks.add_task(
-        _score_interview_background,
-        interview_id,
-        interview.job_id,
-        interview.conversation,
-    )
+    background_tasks.add_task(score_pending_interview, interview_id)
 
     # Reload to return updated status
     interview = await get_interview_by_id(db, interview_id)
@@ -521,76 +512,3 @@ async def get_ranked_interviews(
         )
         for interview in interviews
     ]
-
-
-async def _score_interview_background(
-    interview_id: uuid.UUID,
-    job_id: uuid.UUID,
-    conversation: list,
-):
-    """Background task to score an interview.
-
-    Calls the Scoring Agent asynchronously and updates the database
-    with evaluation, score, and status = PROCESSED.
-
-    Args:
-        interview_id: Interview UUID.
-        job_id: Job UUID.
-        conversation: Completed conversation with all answers.
-    """
-    from models.database import async_session_factory
-
-    if async_session_factory is None:
-        logger.error("Database session factory is not initialized")
-        return
-
-    # Create a new session for the background task
-    async with async_session_factory() as db:
-        try:
-            # Fetch fresh interview, job, and candidate data
-            interview = await get_interview_by_id(db, interview_id)
-            job = await get_job_by_id(db, job_id)
-
-            if not interview or not job:
-                return
-
-            candidate = await get_user_by_id(db, interview.candidate_id)
-            resume_text = ""
-            if candidate and candidate.resume:
-                try:
-                    resume_text = resolve_candidate_resume_text(
-                        str(candidate.id), candidate.resume
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "Failed to resolve resume for candidate %s: %s",
-                        candidate.id,
-                        str(e),
-                    )
-
-            # Call Scoring Agent
-            scoring_agent = get_scoring_agent()
-            evaluation = await scoring_agent.score_interview(
-                interview_id=interview_id,
-                job_id=job_id,
-                criteria=job.rubric.get("criteria", []),
-                conversation=conversation,
-                job_description=job.description,
-                job_title=job.title,
-                required_topics=job.rubric.get("required_topics", []),
-                candidate_resume=resume_text,
-            )
-
-            if not evaluation:
-                return
-
-            # Extract weighted_total as score
-            score = evaluation.get("weighted_total", 0.0)
-
-            # Update interview with evaluation and score
-            await update_interview_evaluation(db, interview_id, evaluation, score)
-            await db.commit()
-
-        except Exception:
-            # Log error but don't raise in background task
-            logger.exception("Error scoring interview %s", interview_id)

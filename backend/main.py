@@ -1,5 +1,6 @@
 """FastAPI application for HireLens recruitment platform."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -11,6 +12,7 @@ load_dotenv()
 
 from models.database import init_db, dispose_engine
 from services.firebase_config import initialize_firebase
+from services.scoring_agent.worker import scoring_worker
 from api.users import router as users_router
 from api.jobs import router as jobs_router
 from api.interviews import router as interviews_router
@@ -50,11 +52,14 @@ async def lifespan(app: FastAPI):
             "Set FIREBASE_SERVICE_ACCOUNT_KEY_PATH environment variable to enable."
         )
 
+    scoring_task = asyncio.create_task(scoring_worker(), name="interview-scoring")
     try:
         yield
     finally:
         logger.info("Shutting down HireLens backend...")
         try:
+            scoring_task.cancel()
+            await asyncio.gather(scoring_task, return_exceptions=True)
             await shutdown_applications()
             await dispose_engine()
         except Exception as e:
