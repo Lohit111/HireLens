@@ -71,6 +71,7 @@ class _Client extends Fake implements NetworkClient {
       refreshes++;
       return [
         {
+          'id': 'job-$refreshes',
           'link': 'https://example.com/$refreshes',
           'description': 'Build apps',
           'posted_on': created,
@@ -85,6 +86,46 @@ class _Client extends Fake implements NetworkClient {
       ];
     }
     throw StateError(endpoint);
+  }
+
+  bool missingResume = true;
+  String? agentAnswer;
+
+  @override
+  Future<Map<String, dynamic>> postAtRoot(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    expect(path, '/apply/job-1');
+    if (body['token'] == 'session') {
+      if (body['action'] == 'cancel') return {'status': 'cancelled'};
+      if (body['action'] == 'answer') {
+        agentAnswer = body['answer'];
+        return {'status': 'running'};
+      }
+      if (agentAnswer == 'Submit application') return {'status': 'submitted'};
+      return {
+        'status': 'waiting',
+        'prompt': {
+          'key': agentAnswer ?? 'first',
+          'kind': agentAnswer == null ? 'verify' : 'review',
+          'host': 'example.com',
+          'label':
+              agentAnswer == null
+                  ? 'Explain your skills'
+                  : 'Check your application',
+          'draft': agentAnswer == null ? 'My draft' : '',
+          'options': agentAnswer == null ? [] : ['Submit application'],
+        },
+      };
+    }
+    expect(body, {'uid': 'u'});
+    if (missingResume) {
+      throw const ApiException(
+        'Upload your resume in Profile before applying.',
+      );
+    }
+    return {'id': 'application-1', 'status': 'started', 'token': 'session'};
   }
 
   @override
@@ -270,6 +311,51 @@ void main() {
     await tester.tap(find.byIcon(Icons.refresh));
     await tester.pumpAndSettle();
     expect(find.byType(ListTile), findsOneWidget);
+  });
+
+  testWidgets('agent application requires a resume before opening a session', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'user_email': 'me@example.com'});
+    final client = _Client();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          networkClientProvider.overrideWithValue(client),
+          fcmTokenProvider.overrideWithValue(() => null),
+        ],
+        child: const MyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Explore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Intern 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply using in-app agent'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Upload your resume in Profile before applying.'),
+      findsOneWidget,
+    );
+    expect(find.text('Application assistant'), findsNothing);
+    client.missingResume = false;
+    await tester.tap(find.text('Apply using in-app agent'));
+    await tester.pumpAndSettle();
+    expect(find.text('Application waiting'), findsOneWidget);
+    expect(find.text('My draft'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'My edited answer');
+    await tester.tap(find.text('Confirm answer'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(client.agentAnswer, 'My edited answer');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit application'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Application submitted'), findsOneWidget);
+    expect(find.text('application-1'), findsOneWidget);
   });
 
   testWidgets('external jobs refresh through the shared client', (

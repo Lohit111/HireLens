@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hirelens/providers/external_jobs_provider.dart';
+import 'package:hirelens/providers/user_provider.dart';
+import 'package:hirelens/services/network_client.dart';
+import 'application_session.dart';
 import 'package:hirelens/models/external_job.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:intl/intl.dart';
@@ -50,10 +55,18 @@ class ExternalJobDetails extends StatelessWidget {
       appBar: AppBar(title: const Text('Job details')),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.all(16),
-        child: FilledButton.icon(
-          onPressed: () => _openLink(context),
-          icon: const Icon(Icons.open_in_new),
-          label: const Text('Apply on external site'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ApplyButton(job: job),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => _openLink(context),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Apply on external site'),
+            ),
+          ],
         ),
       ),
       body: SelectionArea(
@@ -104,4 +117,64 @@ class ExternalJobDetails extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ApplyButton extends ConsumerStatefulWidget {
+  const _ApplyButton({required this.job});
+  final ExternalJob job;
+
+  @override
+  ConsumerState<_ApplyButton> createState() => _ApplyButtonState();
+}
+
+class _ApplyButtonState extends ConsumerState<_ApplyButton> {
+  bool _starting = false;
+
+  Future<void> _start() async {
+    final user = ref.read(userProvider).currentUser;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    if (user == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Sign in to apply.')),
+      );
+      return;
+    }
+    setState(() => _starting = true);
+    try {
+      final application = await ref
+          .read(externalJobsProvider)
+          .startApplication(widget.job.id, user.id);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder:
+              (_) =>
+                  ApplicationSession(job: widget.job, application: application),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            error is ApiException
+                ? error.message
+                : 'Could not start your application. Try again.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: _starting ? null : _start,
+    icon: const Icon(Icons.auto_awesome_outlined),
+    label: Text(
+      _starting ? 'Starting application...' : 'Apply using in-app agent',
+    ),
+  );
 }

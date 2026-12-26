@@ -16,6 +16,8 @@ from api.jobs import router as jobs_router
 from api.interviews import router as interviews_router
 from api.matcher import router as matcher_router
 from api.background import router as background_router
+from api.apply import router as apply_router
+from services.application_agent.session import shutdown as shutdown_applications
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -53,6 +55,7 @@ async def lifespan(app: FastAPI):
     finally:
         logger.info("Shutting down HireLens backend...")
         try:
+            await shutdown_applications()
             await dispose_engine()
         except Exception as e:
             logger.error(f"Error during shutdown: {e}")
@@ -81,6 +84,7 @@ app.include_router(jobs_router)
 app.include_router(interviews_router)
 app.include_router(matcher_router)
 app.include_router(background_router)
+app.include_router(apply_router)
 
 
 @app.get("/health")
@@ -100,6 +104,6 @@ if __name__ == "__main__":
         "main:app",
         host="0.0.0.0",
         port=8000,
-        reload=True,
+        reload=False,
     )
 

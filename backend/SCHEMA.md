@@ -19,14 +19,22 @@
 
 ### External job
 
-The shared `external_jobs` table has four columns.
+The shared `external_jobs` table uses the link for imports and a stable UUID for applications.
 
 | Column | PostgreSQL type | Meaning |
 |---|---|---|
-| link | text primary key | Application or posting URL |
+| id | uuid unique | Generated once per listing |
+| link | text unique | Application or posting URL |
 | description | text not null | Listing description, empty when unavailable |
 | posted_on | timestamptz not null | Source publication time, defaults to now() |
-| other_blob | jsonb not null | String metadata including source, defaults to {} |
+| other_blob | jsonb not null | Job metadata including source, defaults to {} |
+
+### External application
+
+The `applications` table has a UUID primary key `id`, foreign keys `uid`
+and `externaljobid` referencing `users.id` and `external_jobs.id`, and a
+`status` string initially set to `started`. The combination of `uid` and
+`externaljobid` is unique.
 
 ### Job
 

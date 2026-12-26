@@ -1,0 +1,1 @@
+"""Interactive external job applications."""

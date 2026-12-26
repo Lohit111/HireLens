@@ -2,6 +2,56 @@
 
 Base URL: `/api`
 
+## Start an external application
+
+The application route lives at the server root, outside the usual `/api` prefix.
+Use the job UUID from `GET /api/background/external-jobs?details=true`.
+
+```http
+POST /apply/{extern_job_id}
+Content-Type: application/json
+
+{"uid": "9c7f6178-b3ea-4d57-a4fa-50f1a919bf10"}
+```
+
+A successful request returns HTTP 200 with `id`, `uid`, `externaljobid`,
+`status` set to `started`, and a short-lived session `token`. Keep the token
+in memory. Starting again replaces this candidate's previous attempt for this
+job unless a submission is in progress. Check previous submission results
+before restarting. A failed validation leaves existing applications unchanged.
+
+Send subsequent requests to the same POST route with the same job UUID.
+
+| Request body | Effect |
+|---|---|
+| `{"token":"…","action":"poll"}` | Start the browser on the first poll, then read progress |
+| `{"token":"…","action":"answer","key":"…","answer":"…"}` | Respond once to the current prompt |
+| `{"token":"…","action":"skip","key":"…"}` | Leave an optional field blank |
+| `{"token":"…","action":"cancel"}` | Stop before submission |
+
+Poll responses include `message`, `history`, `status`, and a nullable `prompt`.
+When waiting, use the prompt's `key`, `label`, `host`, `draft`, and `options`.
+The client can edit a `verify` draft or supply an `ask` answer. The backend
+updates `users.additional_info` after filling a confirmed answer marked
+`remember`. Login secrets and private responses stay out of the saved notes.
+The `review` prompt includes a base64 JPEG and requires the exact option
+`Submit application` before the agent clicks the final submit control.
+
+Terminal states are `submitted`, `unconfirmed`, `failed`, `cancelled`, and
+`expired`. Check the employer's response before retrying an unconfirmed
+submission. The agent does not retry submission automatically.
+Unopened sessions expire after 90 seconds. Questions time out after ten
+minutes and the full run after 45 minutes. Results remain in memory for
+five minutes. Stale replies return 409 and expired tokens return 410.
+
+Missing candidates or jobs return 404. A missing or empty resume returns 409.
+Storage read errors return 503. Malformed UUIDs return 422.
+
+Use only in a trusted, single-user environment. The session token protects
+follow-up requests, but the initial candidate UUID is supplied by the client.
+Before shared deployment, authenticate candidate ownership, restrict origins,
+provide HTTPS, isolate browser network access, and disable request body logging.
+
 ## Users
 
 ### Register User

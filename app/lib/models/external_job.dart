@@ -1,11 +1,13 @@
 class ExternalJob {
   ExternalJob.fromJson(Map<String, dynamic> json)
-    : link = json['link'] as String,
+    : id = json['id'] as String,
+      link = json['link'] as String,
       postedOn = DateTime.tryParse(json['posted_on'] ?? ''),
       description = (json['description'] as String? ?? '').trim() {
     _readFields(json['other_blob'] ?? {});
   }
 
+  final String id;
   final String link;
   final String description;
   final DateTime? postedOn;
@@ -87,4 +89,17 @@ class ExternalJob {
           'job location',
         }.contains(e.key),
   );
+}
+
+class JobApplication {
+  const JobApplication({
+    required this.id,
+    required this.status,
+    required this.token,
+  });
+
+  final String token;
+
+  final String id;
+  final String status;
 }

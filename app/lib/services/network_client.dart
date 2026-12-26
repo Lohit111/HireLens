@@ -3,6 +3,7 @@ import 'dart:convert';
 
 class NetworkClient {
   static const String baseUrl = 'http://localhost:8000/api';
+  // static const String baseUrl = 'https://hirelens-api.lohit.online/api';
 
   final http.Client _client = http.Client();
 
@@ -28,22 +29,23 @@ class NetworkClient {
   Future<Map<String, dynamic>> post(
     String endpoint,
     Map<String, dynamic> body,
-  ) async {
-    try {
-      final response = await _client.post(
-        Uri.parse('$baseUrl$endpoint'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      );
+  ) => _post(Uri.parse('$baseUrl$endpoint'), body);
 
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      } else {
-        throw Exception(_parseError(response));
-      }
-    } catch (e) {
-      throw Exception('Network error: $e');
+  Future<Map<String, dynamic>> postAtRoot(
+    String path,
+    Map<String, dynamic> body,
+  ) => _post(Uri.parse(baseUrl).replace(path: path), body);
+
+  Future<Map<String, dynamic>> _post(Uri uri, Map<String, dynamic> body) async {
+    final response = await _client.post(
+      uri,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(_parseError(response));
     }
+    return jsonDecode(response.body);
   }
 
   // PATCH request
@@ -75,12 +77,15 @@ class NetworkClient {
     String fileFieldName,
   ) async {
     try {
-      final request =
-          http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'));
-      
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl$endpoint'),
+      );
+
       // Add file from path
-      request.files
-          .add(await http.MultipartFile.fromPath(fileFieldName, filePath));
+      request.files.add(
+        await http.MultipartFile.fromPath(fileFieldName, filePath),
+      );
 
       final response = await request.send();
       final responseBody = await response.stream.bytesToString();
@@ -91,9 +96,13 @@ class NetworkClient {
         // Try to parse error details
         try {
           final errorData = jsonDecode(responseBody);
-          throw Exception(errorData['detail'] ?? 'Upload failed: ${response.statusCode}');
+          throw Exception(
+            errorData['detail'] ?? 'Upload failed: ${response.statusCode}',
+          );
         } catch (e) {
-          throw Exception('Upload failed: ${response.statusCode} - $responseBody');
+          throw Exception(
+            'Upload failed: ${response.statusCode} - $responseBody',
+          );
         }
       }
     } catch (e) {
@@ -113,4 +122,12 @@ class NetworkClient {
   void dispose() {
     _client.close();
   }
+}
+
+class ApiException implements Exception {
+  const ApiException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
 }

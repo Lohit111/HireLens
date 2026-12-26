@@ -3,7 +3,8 @@
 Run from this directory with Python 3.12 and PostgreSQL. The explorer has its
 own configuration and creates only the external_jobs table if missing.
 Point DATABASE_URL at the same database as the backend to share listings.
-For a legacy UUID schema, run the backend migration before starting imports.
+For existing tables, start the backend once before importing to apply the
+UUID migration. Updating a listing by link preserves its application-facing ID.
 
 ```powershell
 uv venv --python 3.12

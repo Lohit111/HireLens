@@ -1,6 +1,7 @@
 """Read external jobs imported by the standalone explorer."""
 
 from datetime import datetime
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
@@ -15,6 +16,7 @@ router = APIRouter(prefix="/api/background", tags=["background"])
 class ExternalJobDetails(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    id: UUID
     link: str
     description: str
     posted_on: datetime

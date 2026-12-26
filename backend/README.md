@@ -4,7 +4,7 @@ AI-powered recruitment and interview screening platform.
 
 See [Job discovery](BACKGROUND.md) for worker setup,
 supported sources and test instructions.
-See [Android autofill](../auto_fill/README.md) for the standalone worker.
+See [application setup](API.md#start-an-external-application) for the in-app application flow.
 
 ## Project Structure
 
@@ -44,6 +44,7 @@ source venv/bin/activate
 
 ```bash
 pip install -r requirements.txt
+python -m playwright install chromium
 ```
 
 ### 3. Configure PostgreSQL Connection
@@ -76,10 +77,25 @@ This creates all tables defined in the SQLAlchemy models without dropping existi
 ### 5. Start the FastAPI Server
 
 ```bash
-uvicorn main:app --reload
+uvicorn main:app --workers 1
 ```
 
 The API will be available at `http://localhost:8000`
+
+The [application assistant](API.md#start-an-external-application) uses
+in-memory sessions and one headless Chromium instance per active attempt.
+Use one server process without auto-reload. Configure `GOOGLE_API_KEY` or
+`GEMINI_API_KEY` and `GEMINI_MODEL` in the backend environment. Gemini
+receives candidate details, resume text, voluntary notes, non-private
+answer history and masked form screenshots. If drafting fails, the assistant
+uses direct facts and asks the candidate for remaining answers.
+
+Use the assistant only on a trusted local system. The existing sign-in flow
+does not verify ownership of the supplied candidate ID. The browser targets
+public HTTPS listings with standard form controls and English navigation.
+Sites with CAPTCHA, complex login challenges, custom controls, or additional
+required documents may need manual completion. Closing the session screen
+requests cancellation. Confirmed profile updates survive cancellation.
 
 **API Documentation:**
 - Swagger UI: `http://localhost:8000/docs`

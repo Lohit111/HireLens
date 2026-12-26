@@ -11,6 +11,28 @@ class ExternalJobsProvider {
   const ExternalJobsProvider(this._client);
   final NetworkClient _client;
 
+  Future<JobApplication> startApplication(String jobId, String uid) async {
+    final data = await _client.postAtRoot('/apply/$jobId', {'uid': uid});
+    return JobApplication(
+      id: data['id'] as String,
+      token: data['token'] as String,
+      status: data['status'] as String,
+    );
+  }
+
+  Future<Map<String, dynamic>> interact(
+    String jobId,
+    String token,
+    String action, {
+    String? key,
+    String? answer,
+  }) => _client.postAtRoot('/apply/$jobId', {
+    'token': token,
+    'action': action,
+    if (key != null) 'key': key,
+    if (answer != null) 'answer': answer,
+  });
+
   Future<List<ExternalJob>> fetchExternalJobs() async {
     final response = await _client.get(
       '/background/external-jobs?details=true',

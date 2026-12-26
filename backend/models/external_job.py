@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 
 from sqlalchemy import JSON, DateTime, Text, func
@@ -10,6 +11,9 @@ from models.database import Base
 class ExternalJob(Base):
     __tablename__ = "external_jobs"
 
+    id: Mapped[uuid.UUID] = mapped_column(
+        unique=True, index=True, server_default=func.gen_random_uuid()
+    )
     link: Mapped[str] = mapped_column(Text, primary_key=True)
     description: Mapped[str] = mapped_column(Text, server_default="")
     posted_on: Mapped[datetime] = mapped_column(

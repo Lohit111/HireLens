@@ -6,6 +6,7 @@ from models.user import User
 from models.job import Job
 from models.interview import Interview
 from models.external_job import ExternalJob
+from models.application import Application
 
 __all__ = [
     "Base",
@@ -19,4 +20,5 @@ __all__ = [
     "Job",
     "Interview",
     "ExternalJob",
+    "Application",
 ]
